@@ -15,7 +15,7 @@ function App() {
   const [newPotential, setNewPotential] = useState({ v: '', x0: '', xs: '' })
   const [showPhiModal, setShowPhiModal] = useState(false)
   const [phiViewRange, setPhiViewRange] = useState('main')
-  const [phi, setPhi] = useState(null) // null = henüz hesaplanmadı
+  const [phi, setPhi] = useState([])
   const [results, setResults] = useState({})
   const [statusMessage, setStatusMessage] = useState('')
   const [statusType, setStatusType] = useState('success')
@@ -23,7 +23,7 @@ function App() {
   
   const canvasRef = useRef(null)
 
-  // Canvas çizimi - phi değiştiğinde otomatik çiz
+  // Canvas çizimi - phi değiştiğinde çalışır
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -32,7 +32,6 @@ function App() {
     const W = canvas.width
     const H = canvas.height
     
-    // Temizle
     ctx.fillStyle = '#0a0a15'
     ctx.fillRect(0, 0, W, H)
     
@@ -46,12 +45,10 @@ function App() {
     const pW = W - pad * 2
     const pH = H - pad * 2
     
-    // Y aralığı hesapla
     let maxY = E
     let minY = 0
     
-    // Phi varsa max/min hesapla
-    if (phi && phi.length > 0) {
+    if (phi.length > 0) {
       for (let i = 0; i < 10000; i++) {
         if (phi[i] > maxY) maxY = phi[i]
         if (phi[i] < minY) minY = phi[i]
@@ -60,12 +57,10 @@ function App() {
     
     potentials.forEach(p => { if (p.v > maxY) maxY = p.v })
     
-    // Simetri için
     if (minY >= 0) minY = -maxY * 0.1
     maxY *= 1.15
     minY *= 1.15
     
-    // Dönüşüm fonksiyonları
     const toX = x => pad + ((x - Lo) / (Ls - Lo)) * pW
     const toY = y => pad + pH - ((y - minY) / (maxY - minY)) * pH
     
@@ -83,7 +78,7 @@ function App() {
       ctx.stroke()
     }
     
-    // X ekseni (y=0)
+    // X ekseni
     ctx.strokeStyle = '#4a9eff'
     ctx.lineWidth = 1
     ctx.beginPath()
@@ -91,7 +86,7 @@ function App() {
     ctx.lineTo(W - pad, toY(0))
     ctx.stroke()
     
-    // Duvarlar (yeşil)
+    // Duvarlar
     ctx.strokeStyle = '#00ff88'
     ctx.lineWidth = 3
     ctx.beginPath()
@@ -122,36 +117,29 @@ function App() {
       ctx.stroke()
     })
     
-    // DALGA FONKSİYONU ÇİZ - phi varsa ve en az bir değer 0 değilse
-    if (phi && phi.length > 0 && phi.some(v => v !== 0)) {
+    // Dalga fonksiyonu
+    if (phi.length > 0 && phi.some(v => v !== 0)) {
       const dx = (Ls - Lo) / 10000
       
-      // Clipping - grafik alanı dışına çizme
       ctx.save()
       ctx.beginPath()
       ctx.rect(pad, pad, pW, pH)
       ctx.clip()
       
-      ctx.strokeStyle = '#00ffff' // Cyan renk - daha görünür
+      ctx.strokeStyle = '#00ffff'
       ctx.lineWidth = 2
       
       if (drawMode === 'line') {
         ctx.beginPath()
         for (let i = 0; i < 10000; i++) {
           const x = Lo + i * dx
-          const y = phi[i]
           const px = toX(x)
-          const py = toY(y)
-          
-          if (i === 0) {
-            ctx.moveTo(px, py)
-          } else {
-            ctx.lineTo(px, py)
-          }
+          const py = toY(phi[i])
+          if (i === 0) ctx.moveTo(px, py)
+          else ctx.lineTo(px, py)
         }
         ctx.stroke()
       } else {
-        // Nokta modu
         ctx.fillStyle = '#00ffff'
         for (let i = 0; i < 10000; i += 3) {
           const x = Lo + i * dx
@@ -175,7 +163,7 @@ function App() {
     
   }, [energy, xStart, xEnd, potentials, phi, drawMode])
 
-  // Schrödinger çöz
+  // Schrödinger çöz - VB6 algoritması
   const solve = () => {
     const E = parseFloat(energy)
     const Lo = parseFloat(xStart)
@@ -191,88 +179,99 @@ function App() {
     setStatusMessage('Hesaplanıyor...')
     setStatusType('info')
     
-    // Hesaplamayı setTimeout içinde yap
     setTimeout(() => {
       const hass = precision === 1 ? 4 : precision === 2 ? 5 : 6
       const hass2 = precision === 1 ? 7000 : precision === 2 ? 8000 : 9000
       const dx = (Ls - Lo) / 10000
       const azArt = changeMode === 'increase' ? 1 : -1
       const neDegis = variable === 'energy' ? 1 : 0
+      const mass = Math.pow(10, massExponent)
       
       let E2 = E
+      let phi1 = 1 / Math.pow(10, hass)
       let found = false
       let finalPhi = new Array(10200).fill(0)
       
-      for (let iter = 0; iter < 5000 && !found; iter++) {
-        // Her iterasyonda yeni phi oluştur
+      for (let iter = 0; iter < 10000 && !found; iter++) {
+        // Yeni phi hesapla
         let tempPhi = new Array(10200).fill(0)
         tempPhi[0] = 0
-        tempPhi[1] = 1 / Math.pow(10, hass)
+        tempPhi[1] = phi1
         
         let x_ = Lo
         
-        // Dalga fonksiyonunu hesapla
         for (let i = 1; i <= 10198; i++) {
           let V = 0
           for (const pot of potentials) {
             if (x_ >= pot.x0 && x_ < pot.xs) { V = pot.v; break }
           }
           
-          const coef = 2 * Math.pow(10, massExponent) * dx * dx
+          const k = 2 * mass * dx * dx
           
-          if (V === 0 || E2 >= V) {
-            tempPhi[i + 1] = 2 * tempPhi[i] - tempPhi[i - 1] - coef * (E2 - V) * tempPhi[i]
+          if (V === 0) {
+            // Potansiyel yok
+            tempPhi[i + 1] = 2 * tempPhi[i] - tempPhi[i - 1] - k * E2 * tempPhi[i]
+          } else if (E2 >= V) {
+            // Enerji >= Potansiyel
+            tempPhi[i + 1] = 2 * tempPhi[i] - tempPhi[i - 1] - k * (E2 - V) * tempPhi[i]
           } else {
-            tempPhi[i + 1] = 2 * tempPhi[i] - tempPhi[i - 1] + coef * (V - E2) * tempPhi[i]
+            // Enerji < Potansiyel (tünelleme)
+            tempPhi[i + 1] = 2 * tempPhi[i] - tempPhi[i - 1] + k * (V - E2) * tempPhi[i]
           }
           
           x_ += dx
         }
         
         // Yakınsama kontrolü
-        if (Math.abs(tempPhi[hass2]) < 1 / Math.pow(10, hass - 2)) {
+        const threshold = 1 / Math.pow(10, hass - 2)
+        
+        if (Math.abs(tempPhi[hass2]) < threshold) {
           found = true
-          finalPhi = tempPhi // Sonucu kaydet
+          finalPhi = [...tempPhi]
           setStatusMessage('Değer yaklaşık olarak bulundu')
           setStatusType('success')
           break
         }
         
-        // Son iterasyondaki değeri sakla (bulunamasa bile)
-        finalPhi = tempPhi
+        // Son değeri sakla
+        finalPhi = [...tempPhi]
         
         // Parametre güncelle
         if (neDegis === 1) {
-          E2 += azArt * E * 0.01
+          // Enerji değiştir
+          E2 = E2 + azArt * E * 0.005
           if (E2 <= -2 * E || E2 >= 2 * E) {
-            setStatusMessage('Değer bulunamadı')
+            setStatusMessage('Değer bulunamadı - aralık aşıldı')
             setStatusType('error')
             found = true
           }
         } else {
-          // Phi(1) değiştir - bir sonraki iterasyon için
+          // Phi(1) değiştir
+          phi1 = phi1 + azArt * (1 / Math.pow(10, hass + 1))
+          if (Math.abs(tempPhi[9999]) > threshold) {
+            found = true
+            setStatusMessage('Değer yaklaşık olarak bulundu')
+            setStatusType('success')
+          }
         }
       }
       
       if (!found) {
-        setStatusMessage('Maksimum iterasyon - son değer gösteriliyor')
+        setStatusMessage('Maksimum iterasyon')
         setStatusType('warning')
       }
       
-      // İstatistik hesapla
+      // İstatistik
       let mx = -Infinity, mn = Infinity
       for (let i = 0; i < 10000; i++) {
         if (finalPhi[i] > mx) mx = finalPhi[i]
         if (finalPhi[i] < mn) mn = finalPhi[i]
       }
       
-      // Sıfır geçişleri say
       let cross = 0
       for (let i = 1; i < hass2; i++) {
         if (finalPhi[i] * finalPhi[i-1] < 0) cross++
       }
-      
-      console.log('Hesaplama bitti:', {E2, mx, mn, 'phi[5000]': finalPhi[5000]})
       
       setResults({
         realEnergy: E2.toExponential(6),
@@ -283,15 +282,7 @@ function App() {
         level: cross + 1
       })
       
-      // TEST: Basit sinüs dalgası oluştur - çizim çalışıyor mu görelim
-      const testPhi = new Array(10200).fill(0)
-      for (let i = 0; i < 10000; i++) {
-        testPhi[i] = E * 0.5 * Math.sin(i * Math.PI * 6 / 10000)
-      }
-      console.log('Test phi:', testPhi[2500], testPhi[5000], testPhi[7500])
-      
-      // Phi'yi güncelle - bu useEffect'i tetikleyecek ve çizecek
-      setPhi([...testPhi])  // finalPhi yerine testPhi kullan
+      setPhi([...finalPhi])
       setIsCalculating(false)
       
     }, 100)
@@ -313,7 +304,7 @@ function App() {
   }
 
   const clearAll = () => {
-    setPhi(null)
+    setPhi([])
     setResults({})
     setStatusMessage('')
     setPotentials([])
@@ -336,16 +327,16 @@ function App() {
             </div>
             <div className="input-row">
               <div className="input-group">
-                <label>Lo</label>
+                <label>Lo (Başlangıç)</label>
                 <input type="number" value={xStart} onChange={e => setXStart(e.target.value)} />
               </div>
               <div className="input-group">
-                <label>Ls</label>
+                <label>Ls (Bitiş)</label>
                 <input type="number" value={xEnd} onChange={e => setXEnd(e.target.value)} />
               </div>
             </div>
             <div className="input-group">
-              <label>Kütle Üssü: {massExponent}</label>
+              <label>Kütle Üssü (10^n): {massExponent}</label>
               <input type="range" min="-10" max="10" value={massExponent} onChange={e => setMassExponent(+e.target.value)} />
             </div>
           </section>
@@ -442,7 +433,7 @@ function App() {
           <div className="modal" style={{width:'400px',maxHeight:'70vh'}} onClick={e => e.stopPropagation()}>
             <h3>{phiViewRange === 'main' ? 'Phi (0-9999)' : 'Phi (10000-10199)'}</h3>
             <div style={{maxHeight:'400px',overflow:'auto',background:'#0a0a15',padding:'10px',borderRadius:'6px',fontSize:'11px'}}>
-              {phi && Array.from({length: phiViewRange === 'main' ? 10000 : 200}, (_,i) => {
+              {phi.length > 0 && Array.from({length: phiViewRange === 'main' ? 10000 : 200}, (_,i) => {
                 const idx = phiViewRange === 'main' ? i : 10000 + i
                 return <div key={idx}>phi({idx}) = {phi[idx]?.toExponential(8)}</div>
               })}
