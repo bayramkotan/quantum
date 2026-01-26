@@ -10,7 +10,10 @@ function App() {
   const [changeMode, setChangeMode] = useState('increase')
   const [precision, setPrecision] = useState(2)
   const [drawMode, setDrawMode] = useState('line')
-  const [potentials, setPotentials] = useState([])
+  const [potentials, setPotentials] = useState([
+    { v: 2, x0: 8, xs: 15 },
+    { v: 5, x0: 5, xs: 8 }
+  ])
   const [showPotentialModal, setShowPotentialModal] = useState(false)
   const [newPotential, setNewPotential] = useState({ v: '', x0: '', xs: '' })
   const [showPhiModal, setShowPhiModal] = useState(false)
@@ -22,6 +25,11 @@ function App() {
   const [isCalculating, setIsCalculating] = useState(false)
   
   const canvasRef = useRef(null)
+  
+  // Sayfa yüklendiğinde otomatik hesapla
+  useEffect(() => {
+    solve()
+  }, []) // Sadece ilk yüklemede çalışsın
 
   // Canvas çizimi
   useEffect(() => {
@@ -367,6 +375,9 @@ function App() {
     setPotentials([...potentials, { v, x0, xs }])
     setNewPotential({ v: '', x0: '', xs: '' })
     setShowPotentialModal(false)
+    
+    // Otomatik hesapla
+    setTimeout(() => solve(), 100)
   }
 
   const clearAll = () => {
@@ -444,13 +455,19 @@ function App() {
               {potentials.length === 0 ? <div className="empty">Potansiyel yok</div> : potentials.map((p,i) => (
                 <div key={i} style={{display:'flex',justifyContent:'space-between',padding:'4px 0'}}>
                   <span>V={p.v}, X₀={p.x0}, Xₛ={p.xs}</span>
-                  <button className="delete-btn" onClick={() => setPotentials(potentials.filter((_,j)=>j!==i))}>×</button>
+                  <button className="delete-btn" onClick={() => {
+                    setPotentials(potentials.filter((_,j)=>j!==i))
+                    setTimeout(() => solve(), 100)
+                  }}>×</button>
                 </div>
               ))}
             </div>
             <div className="btn-row">
               <button className="btn btn-primary" onClick={() => setShowPotentialModal(true)}>+ Ekle</button>
-              <button className="btn btn-danger" onClick={() => setPotentials([])}>Temizle</button>
+              <button className="btn btn-danger" onClick={() => {
+                setPotentials([])
+                setTimeout(() => solve(), 100)
+              }}>Temizle</button>
             </div>
           </section>
           
