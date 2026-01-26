@@ -2,10 +2,10 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import './App.css'
 
 function App() {
-  // Input parameters
-  const [energy, setEnergy] = useState('')
-  const [xStart, setXStart] = useState('')
-  const [xEnd, setXEnd] = useState('')
+  // Input parameters - DEFAULT VALUES
+  const [energy, setEnergy] = useState('100')
+  const [xStart, setXStart] = useState('0')
+  const [xEnd, setXEnd] = useState('20')
   const [massExponent, setMassExponent] = useState(0)
   
   // Options
@@ -286,13 +286,20 @@ function App() {
       newPhi[1] = 1 / Math.pow(10, hassasiyet)
       
       let E2 = E
+      let phi1Value = 1 / Math.pow(10, hassasiyet)
       let found = false
       let iterations = 0
-      const maxIterations = 10000
+      const maxIterations = 5000
       
       while (!found && iterations < maxIterations) {
+        // Reset phi for new iteration
+        newPhi = new Array(10200).fill(0)
+        newPhi[0] = 0
+        newPhi[1] = phi1Value
+        
         let x_ = x0
         
+        // Calculate wave function
         for (let i = 1; i < 10199; i++) {
           let potential = 0
           for (const pot of potentials) {
@@ -308,21 +315,18 @@ function App() {
           x_ += dx
         }
         
+        // Check convergence
         if (neDeğiş === 1) {
+          // Varying energy
           if (E2 <= -2 * E || E2 >= 2 * E) {
             setStatusMessage('Değer Bulunamadı')
             setStatusType('error')
-            break
-          }
-        } else {
-          if (Math.abs(newPhi[9999]) > 1 / Math.pow(10, hassasiyet - 2)) {
-            setStatusMessage('Değer yaklaşık olarak bulundu')
-            setStatusType('success')
-            found = true
+            found = true // Exit loop but mark as not found
             break
           }
         }
         
+        // Check if boundary condition is satisfied
         if (Math.abs(newPhi[hassasiyet2]) < 1 / Math.pow(10, hassasiyet - 2)) {
           setStatusMessage('Değer yaklaşık olarak bulundu')
           setStatusType('success')
@@ -330,37 +334,22 @@ function App() {
           break
         }
         
+        // Update parameters for next iteration
         if (neDeğiş === 1) {
-          E2 = E2 + azArt * E * 0.05
+          E2 = E2 + azArt * E * 0.01  // Smaller step for better precision
         } else {
-          newPhi[1] = newPhi[1] + azArt * (1 / Math.pow(10, hassasiyet + 1))
+          phi1Value = phi1Value + azArt * (1 / Math.pow(10, hassasiyet + 1))
         }
         
-        newPhi = new Array(10200).fill(0)
-        newPhi[0] = 0
-        newPhi[1] = variable === 'energy' ? 1 / Math.pow(10, hassasiyet) : newPhi[1]
         iterations++
       }
       
-      // Calculate remaining
-      if (found) {
-        let x_ = x0 + hassasiyet2 * dx
-        for (let i = hassasiyet2 + 1; i < 10199; i++) {
-          let potential = 0
-          for (const pot of potentials) {
-            if (x_ >= pot.x0 && x_ < pot.xs) {
-              potential = pot.v
-              break
-            }
-          }
-          const effectiveE = E2 >= potential ? E2 - potential : potential - E2
-          const factor = 2 * Math.pow(10, massExponent) * dx * dx * effectiveE
-          newPhi[i + 1] = 2 * newPhi[i] - newPhi[i - 1] - factor * newPhi[i]
-          x_ += dx
-        }
+      if (iterations >= maxIterations && !found) {
+        setStatusMessage('Maksimum iterasyona ulaşıldı')
+        setStatusType('warning')
       }
       
-      setPhi(newPhi)
+      setPhi([...newPhi])  // Force new array reference
       
       // Calculate stats
       let maxVal = -Infinity, minVal = Infinity
