@@ -23,7 +23,7 @@ function App() {
   
   const canvasRef = useRef(null)
 
-  // Canvas çizimi - phi değiştiğinde çalışır
+  // Canvas çizimi
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -163,7 +163,7 @@ function App() {
     
   }, [energy, xStart, xEnd, potentials, phi, drawMode])
 
-  // Schrödinger çöz - VB6 algoritması
+  // Schrödinger çöz - VB6'ya tam sadık
   const solve = () => {
     const E = parseFloat(energy)
     const Lo = parseFloat(xStart)
@@ -180,74 +180,95 @@ function App() {
     setStatusType('info')
     
     setTimeout(() => {
-      const hass = precision === 1 ? 4 : precision === 2 ? 5 : 6
-      const hass2 = precision === 1 ? 7000 : precision === 2 ? 8000 : 9000
+      // Hassasiyet değerleri - VB6'daki gibi
+      const hassasiyet = precision === 1 ? 4 : precision === 2 ? 5 : 6
+      const hassasiyet2 = precision === 1 ? 7000 : precision === 2 ? 8000 : 9000
+      
       const dx = (Ls - Lo) / 10000
       const azArt = changeMode === 'increase' ? 1 : -1
       const neDegis = variable === 'energy' ? 1 : 0
       const mass = Math.pow(10, massExponent)
       
-      let E2 = E
-      let phi1 = 1 / Math.pow(10, hass)
-      let found = false
-      let finalPhi = new Array(10200).fill(0)
+      // Global phi array - VB6'daki gibi
+      let phiArr = new Array(10200).fill(0)
+      phiArr[0] = 0
+      phiArr[1] = 1 / Math.pow(10, hassasiyet)
       
-      for (let iter = 0; iter < 10000 && !found; iter++) {
-        // Yeni phi hesapla
-        let tempPhi = new Array(10200).fill(0)
-        tempPhi[0] = 0
-        tempPhi[1] = phi1
+      let E2 = E
+      let found = false
+      let maxIter = 10000
+      
+      // Ana döngü - VB6'daki Do...Loop
+      for (let iter = 0; iter < maxIter && !found; iter++) {
         
+        // x_ her iterasyonda sıfırla - VB6'daki gibi
         let x_ = Lo
         
+        // Phi hesapla - VB6: For i = 1 To 10198
         for (let i = 1; i <= 10198; i++) {
-          let V = 0
-          for (const pot of potentials) {
-            if (x_ >= pot.x0 && x_ < pot.xs) { V = pot.v; break }
-          }
           
-          const k = 2 * mass * dx * dx
-          
-          if (V === 0) {
+          if (potentials.length === 0) {
             // Potansiyel yok
-            tempPhi[i + 1] = 2 * tempPhi[i] - tempPhi[i - 1] - k * E2 * tempPhi[i]
-          } else if (E2 >= V) {
-            // Enerji >= Potansiyel
-            tempPhi[i + 1] = 2 * tempPhi[i] - tempPhi[i - 1] - k * (E2 - V) * tempPhi[i]
+            phiArr[i + 1] = 2 * phiArr[i] - phiArr[i - 1] - 2 * mass * dx * dx * E2 * phiArr[i]
           } else {
-            // Enerji < Potansiyel (tünelleme)
-            tempPhi[i + 1] = 2 * tempPhi[i] - tempPhi[i - 1] + k * (V - E2) * tempPhi[i]
+            // Potansiyel var
+            let inPot = false
+            let V = 0
+            
+            for (const pot of potentials) {
+              if (x_ >= pot.x0 && x_ < pot.xs) {
+                inPot = true
+                V = pot.v
+                break
+              }
+            }
+            
+            if (inPot) {
+              if (E2 >= V) {
+                phiArr[i + 1] = 2 * phiArr[i] - phiArr[i - 1] - 2 * mass * dx * dx * (E2 - V) * phiArr[i]
+              } else {
+                phiArr[i + 1] = 2 * phiArr[i] - phiArr[i - 1] + 2 * mass * dx * dx * (V - E2) * phiArr[i]
+              }
+            } else {
+              phiArr[i + 1] = 2 * phiArr[i] - phiArr[i - 1] - 2 * mass * dx * dx * E2 * phiArr[i]
+            }
           }
           
           x_ += dx
         }
         
-        // Son değeri sakla
-        finalPhi = [...tempPhi]
-        
-        // Yakınsama kontrolü - phi[9999] sıfıra yakın mı?
-        const threshold = 1 / Math.pow(10, hass - 2)
-        
-        // phi[9999] sıfıra yakınsa (sınır koşulu sağlandı) = çözüm bulundu
-        if (Math.abs(tempPhi[9999]) < threshold) {
-          found = true
-          setStatusMessage('Değer yaklaşık olarak bulundu')
-          setStatusType('success')
-          break
+        // Parametre güncelle - VB6'daki gibi hesaplamadan SONRA
+        if (neDegis === 1) {
+          E2 = E2 + azArt * E * 0.05
+        } else {
+          phiArr[1] = phiArr[1] + azArt * (1 / Math.pow(10, hassasiyet + 1))
         }
         
-        // Parametre güncelle
+        // Sınır kontrolü
         if (neDegis === 1) {
-          // Enerji değiştir - VB6'daki gibi %5
-          E2 = E2 + azArt * E * 0.05
           if (E2 <= -2 * E || E2 >= 2 * E) {
-            setStatusMessage('Değer bulunamadı - aralık aşıldı')
+            setStatusMessage('Değer Bulunamadı')
             setStatusType('error')
             found = true
+            break
           }
         } else {
-          // Phi(1) değiştir
-          phi1 = phi1 + azArt * (1 / Math.pow(10, hass + 1))
+          const thresh = 1 / Math.pow(10, hassasiyet - 2)
+          if (Math.abs(phiArr[9999]) > thresh) {
+            setStatusMessage('Değer yaklaşık olarak bulundu')
+            setStatusType('success')
+            found = true
+            break
+          }
+        }
+        
+        // Yakınsama kontrolü - VB6: If i > hassasiyet2 Then If phi(i) < threshold
+        const threshold = 1 / Math.pow(10, hassasiyet - 2)
+        if (Math.abs(phiArr[hassasiyet2]) < threshold) {
+          setStatusMessage('Değer yaklaşık olarak bulundu')
+          setStatusType('success')
+          found = true
+          break
         }
       }
       
@@ -259,25 +280,25 @@ function App() {
       // İstatistik
       let mx = -Infinity, mn = Infinity
       for (let i = 0; i < 10000; i++) {
-        if (finalPhi[i] > mx) mx = finalPhi[i]
-        if (finalPhi[i] < mn) mn = finalPhi[i]
+        if (phiArr[i] > mx) mx = phiArr[i]
+        if (phiArr[i] < mn) mn = phiArr[i]
       }
       
       let cross = 0
-      for (let i = 1; i < hass2; i++) {
-        if (finalPhi[i] * finalPhi[i-1] < 0) cross++
+      for (let i = 1; i < hassasiyet2; i++) {
+        if (phiArr[i] * phiArr[i-1] < 0) cross++
       }
       
       setResults({
         realEnergy: E2.toExponential(6),
-        realPhi1: finalPhi[1].toExponential(6),
+        realPhi1: phiArr[1].toExponential(6),
         phiMax: mx.toExponential(6),
         phiMin: mn.toExponential(6),
-        phi9999: finalPhi[9999].toExponential(6),
+        phi9999: phiArr[9999].toExponential(6),
         level: cross + 1
       })
       
-      setPhi([...finalPhi])
+      setPhi([...phiArr])
       setIsCalculating(false)
       
     }, 100)
