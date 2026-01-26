@@ -222,24 +222,24 @@ function App() {
           x_ += dx
         }
         
-        // Yakınsama kontrolü
+        // Son değeri sakla
+        finalPhi = [...tempPhi]
+        
+        // Yakınsama kontrolü - phi[9999] sıfıra yakın mı?
         const threshold = 1 / Math.pow(10, hass - 2)
         
-        if (Math.abs(tempPhi[hass2]) < threshold) {
+        // phi[9999] sıfıra yakınsa (sınır koşulu sağlandı) = çözüm bulundu
+        if (Math.abs(tempPhi[9999]) < threshold) {
           found = true
-          finalPhi = [...tempPhi]
           setStatusMessage('Değer yaklaşık olarak bulundu')
           setStatusType('success')
           break
         }
         
-        // Son değeri sakla
-        finalPhi = [...tempPhi]
-        
         // Parametre güncelle
         if (neDegis === 1) {
-          // Enerji değiştir
-          E2 = E2 + azArt * E * 0.005
+          // Enerji değiştir - VB6'daki gibi %5
+          E2 = E2 + azArt * E * 0.05
           if (E2 <= -2 * E || E2 >= 2 * E) {
             setStatusMessage('Değer bulunamadı - aralık aşıldı')
             setStatusType('error')
@@ -248,11 +248,6 @@ function App() {
         } else {
           // Phi(1) değiştir
           phi1 = phi1 + azArt * (1 / Math.pow(10, hass + 1))
-          if (Math.abs(tempPhi[9999]) > threshold) {
-            found = true
-            setStatusMessage('Değer yaklaşık olarak bulundu')
-            setStatusType('success')
-          }
         }
       }
       
