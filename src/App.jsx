@@ -124,6 +124,7 @@ function App() {
     
     // DALGA FONKSİYONU ÇİZ
     if (shouldDraw) {
+      console.log('Çizim yapılıyor, phi[1000]=', phi[1000], 'shouldDraw=', shouldDraw)
       const dx = (Ls - Lo) / 10000
       
       // Clipping
@@ -253,6 +254,8 @@ function App() {
         if (i > 0 && Math.sign(newPhi[i]) !== Math.sign(newPhi[i-1]) && newPhi[i] !== 0) cross++
       }
       
+      console.log('Phi hesaplandı:', 'max=', mx, 'min=', mn, 'phi[1000]=', newPhi[1000])
+      
       setResults({
         realEnergy: E2.toExponential(6),
         realPhi1: newPhi[1].toExponential(6),
@@ -262,9 +265,14 @@ function App() {
         level: cross + 1
       })
       
+      // Önce phi'yi güncelle
       setPhi([...newPhi])
-      setShouldDraw(true)
       setIsCalculating(false)
+      
+      // Sonra shouldDraw'u güncelle (setTimeout ile React'in phi'yi güncellemesini bekle)
+      setTimeout(() => {
+        setShouldDraw(true)
+      }, 100)
       
     }, 50)
   }
