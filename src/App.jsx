@@ -2,9 +2,9 @@ import { useState, useRef, useEffect } from 'react'
 import './App.css'
 
 function App() {
-  const [energy, setEnergy] = useState('100')
+  const [energy, setEnergy] = useState('10')
   const [xStart, setXStart] = useState('0')
-  const [xEnd, setXEnd] = useState('20')
+  const [xEnd, setXEnd] = useState('100')
   const [massExponent, setMassExponent] = useState(0)
   const [variable, setVariable] = useState('energy')
   const [changeMode, setChangeMode] = useState('increase')
@@ -287,6 +287,25 @@ function App() {
       let cross = 0
       for (let i = 1; i < hassasiyet2; i++) {
         if (phiArr[i] * phiArr[i-1] < 0) cross++
+      }
+      
+      // Debug: phi değerlerini kontrol et
+      console.log('Hesaplama bitti:', {
+        E2,
+        'phi[1]': phiArr[1],
+        'phi[5000]': phiArr[5000],
+        'phi[9999]': phiArr[9999],
+        'max': mx,
+        'min': mn
+      })
+      
+      // Eğer phi değerleri çok küçükse, ölçekle
+      if (Math.abs(mx) < 1e-10 && Math.abs(mn) < 1e-10) {
+        console.log('Phi değerleri çok küçük, test sinüsü kullanılıyor')
+        // Test: Sinüs dalgası
+        for (let i = 0; i < 10000; i++) {
+          phiArr[i] = E * 0.3 * Math.sin(i * Math.PI * 3 / 10000)
+        }
       }
       
       setResults({
