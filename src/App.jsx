@@ -2,9 +2,9 @@ import { useState, useRef, useEffect } from 'react'
 import './App.css'
 
 function App() {
-  const [energy, setEnergy] = useState('10')
+  const [energy, setEnergy] = useState('4')
   const [xStart, setXStart] = useState('0')
-  const [xEnd, setXEnd] = useState('100')
+  const [xEnd, setXEnd] = useState('20')
   const [massExponent, setMassExponent] = useState(0)
   const [variable, setVariable] = useState('energy')
   const [changeMode, setChangeMode] = useState('increase')
@@ -48,6 +48,12 @@ function App() {
     let maxY = E
     let minY = 0
     
+    // Potansiyellerin min/max değerlerini kontrol et (negatif potansiyeller için)
+    potentials.forEach(p => { 
+      if (p.v > maxY) maxY = p.v
+      if (p.v < minY) minY = p.v
+    })
+    
     if (phi.length > 0) {
       for (let i = 0; i < 10000; i++) {
         if (phi[i] > maxY) maxY = phi[i]
@@ -55,8 +61,7 @@ function App() {
       }
     }
     
-    potentials.forEach(p => { if (p.v > maxY) maxY = p.v })
-    
+    // Alt ve üst sınırları ayarla
     if (minY >= 0) minY = -maxY * 0.1
     maxY *= 1.15
     minY *= 1.15
@@ -102,14 +107,17 @@ function App() {
     potentials.forEach(p => {
       ctx.strokeStyle = '#ffff00'
       ctx.lineWidth = 2
+      // Sol dikey çizgi
       ctx.beginPath()
       ctx.moveTo(toX(p.x0), toY(0))
       ctx.lineTo(toX(p.x0), toY(p.v))
       ctx.stroke()
+      // Sağ dikey çizgi
       ctx.beginPath()
       ctx.moveTo(toX(p.xs), toY(p.v))
       ctx.lineTo(toX(p.xs), toY(0))
       ctx.stroke()
+      // Üst/alt yatay çizgi (kırmızı)
       ctx.strokeStyle = '#ff4444'
       ctx.beginPath()
       ctx.moveTo(toX(p.x0), toY(p.v))
@@ -165,12 +173,24 @@ function App() {
 
   // Schrödinger çöz - VB6'ya tam sadık
   const solve = () => {
-    const E = parseFloat(energy)
+    let E = parseFloat(energy)
     const Lo = parseFloat(xStart)
     const Ls = parseFloat(xEnd)
     
     if (isNaN(E) || isNaN(Lo) || isNaN(Ls) || Lo >= Ls) {
       setStatusMessage('Geçerli değerler girin')
+      setStatusType('error')
+      return
+    }
+    
+    // Negatif enerji kontrolü - pozitife çevir
+    if (E < 0) {
+      E = Math.abs(E)
+      setEnergy(E.toString())
+    }
+    
+    if (E === 0) {
+      setStatusMessage('Enerji sıfır olamaz')
       setStatusType('error')
       return
     }
@@ -246,7 +266,8 @@ function App() {
         
         // Sınır kontrolü
         if (neDegis === 1) {
-          if (E2 <= -2 * E || E2 >= 2 * E) {
+          // Enerji sadece pozitif olabilir
+          if (E2 <= 0 || E2 >= 2 * E) {
             setStatusMessage('Değer Bulunamadı')
             setStatusType('error')
             found = true
