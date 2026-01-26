@@ -47,7 +47,7 @@ function App() {
     return { hassasiyet, hassasiyet2 }
   }, [precision])
   
-  // Draw canvas - VB6 ciz() fonksiyonuna sadık
+  // Draw canvas
   const drawCanvas = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -76,11 +76,11 @@ function App() {
     const plotWidth = width - padding * 2
     const plotHeight = height - padding * 2
     
-    // VB6'daki gibi max/min hesapla
+    // Y aralığını hesapla
     let maxY = E
     let minY = 0
     
-    // Phi değerlerinden max/min bul
+    // Phi değerlerinden max/min bul (sadece 0-9999 arası - grafik alanı içinde)
     if (canDraw) {
       for (let i = 0; i < 10000; i++) {
         if (phi[i] > maxY) maxY = phi[i]
@@ -93,21 +93,26 @@ function App() {
       if (p.v > maxY) maxY = p.v
     })
     
-    // Simetrik yapmak için (VB6'daki gibi)
-    if (minY === 0) {
-      minY = -maxY * 0.05
+    // Alt kısım için ayarla
+    if (minY >= 0) {
+      minY = -maxY * 0.1
+    } else {
+      minY = minY * 1.1
     }
-    
-    // %5 padding ekle
     maxY = maxY * 1.1
-    minY = minY * 1.1
     
-    // Transform functions
+    // Transform fonksiyonları
     const toX = (x) => padding + ((x - x0) / (x1 - x0)) * plotWidth
     const toY = (y) => {
       const normalized = (y - minY) / (maxY - minY)
       return padding + plotHeight * (1 - normalized)
     }
+    
+    // Clipping region - grafik alanı dışına çizim yapılmasın
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(padding, padding, plotWidth, plotHeight)
+    ctx.clip()
     
     // Grid çiz
     ctx.strokeStyle = '#1a1a2e'
@@ -138,13 +143,13 @@ function App() {
     ctx.strokeStyle = '#00ff88'
     ctx.lineWidth = 3
     
-    // Sol duvar (Lo'da)
+    // Sol duvar
     ctx.beginPath()
     ctx.moveTo(toX(x0), toY(E))
     ctx.lineTo(toX(x0), zeroY)
     ctx.stroke()
     
-    // Sağ duvar (Ls'de)
+    // Sağ duvar
     ctx.beginPath()
     ctx.moveTo(toX(x1), toY(E))
     ctx.lineTo(toX(x1), zeroY)
@@ -152,7 +157,6 @@ function App() {
     
     // Potansiyeller
     potentials.forEach(p => {
-      // Sarı dikey çizgiler
       ctx.strokeStyle = '#ffff00'
       ctx.lineWidth = 2
       ctx.beginPath()
@@ -164,7 +168,6 @@ function App() {
       ctx.lineTo(toX(p.xs), zeroY)
       ctx.stroke()
       
-      // Kırmızı yatay çizgi (üst)
       ctx.strokeStyle = '#ff4444'
       ctx.beginPath()
       ctx.moveTo(toX(p.x0), toY(p.v))
@@ -172,7 +175,7 @@ function App() {
       ctx.stroke()
     })
     
-    // Dalga fonksiyonu çiz (phi)
+    // Dalga fonksiyonu çiz - SADECE 0-9999 arası (grafik alanı içinde)
     if (canDraw) {
       const dx = (x1 - x0) / 10000
       
@@ -180,7 +183,6 @@ function App() {
       ctx.lineWidth = 2
       
       if (drawMode === 'line') {
-        // Ana kısım (0-9999) - beyaz
         ctx.beginPath()
         for (let i = 0; i < 10000; i++) {
           const x = x0 + i * dx
@@ -194,38 +196,20 @@ function App() {
           }
         }
         ctx.stroke()
-        
-        // Uzatılmış kısım (10000-10199) - kırmızı
-        ctx.strokeStyle = '#ff6666'
-        ctx.beginPath()
-        for (let i = 10000; i < 10200; i++) {
-          const x = x0 + i * dx
-          const px = toX(x)
-          const py = toY(phi[i])
-          
-          if (i === 10000) {
-            ctx.moveTo(px, py)
-          } else {
-            ctx.lineTo(px, py)
-          }
-        }
-        ctx.stroke()
       } else {
         // Nokta modu
+        ctx.fillStyle = '#ffffff'
         for (let i = 0; i < 10000; i += 3) {
           const x = x0 + i * dx
-          ctx.fillStyle = '#ffffff'
-          ctx.fillRect(toX(x) - 1, toY(phi[i]) - 1, 2, 2)
-        }
-        for (let i = 10000; i < 10200; i++) {
-          const x = x0 + i * dx
-          ctx.fillStyle = '#ff6666'
           ctx.fillRect(toX(x) - 1, toY(phi[i]) - 1, 2, 2)
         }
       }
     }
     
-    // Etiketler
+    // Clipping'i kaldır
+    ctx.restore()
+    
+    // Etiketler (clipping dışında)
     ctx.fillStyle = '#888'
     ctx.font = '12px JetBrains Mono, monospace'
     ctx.textAlign = 'left'
@@ -238,7 +222,7 @@ function App() {
     
   }, [energy, xStart, xEnd, potentials, phi, canDraw, drawMode])
   
-  // Schrödinger çözücü - VB6 Command9_Click'e sadık
+  // Schrödinger çözücü
   const solveSchrodinger = useCallback(() => {
     const E = parseFloat(energy)
     const x0 = parseFloat(xStart)
@@ -266,31 +250,25 @@ function App() {
       const azArt = changeMode === 'increase' ? 1 : -1
       const neDeğiş = variable === 'energy' ? 1 : 0
       
-      // Global phi array
       let phiArr = new Array(10200).fill(0)
-      phiArr[0] = 0
-      phiArr[1] = 1 / Math.pow(10, hassasiyet)
-      
       let E2 = E
       let found = false
-      let maxIterations = 5000
+      const maxIterations = 5000
       
-      // Ana döngü - VB6'daki Do...Loop
       for (let iter = 0; iter < maxIterations && !found; iter++) {
-        // Her iterasyonda phi'yi sıfırla ve yeniden hesapla
+        // Her iterasyonda phi'yi sıfırla
+        phiArr = new Array(10200).fill(0)
         phiArr[0] = 0
         phiArr[1] = 1 / Math.pow(10, hassasiyet)
         
         let x_ = x0
         
-        // VB6: For i = 1 To 10198
+        // Dalga fonksiyonunu hesapla
         for (let i = 1; i <= 10198; i++) {
           if (potentials.length === 0) {
-            // Potansiyel yok
             phiArr[i + 1] = 2 * phiArr[i] - phiArr[i - 1] - 
               2 * Math.pow(10, massExponent) * dx * dx * E2 * phiArr[i]
           } else {
-            // Potansiyel var - hangi bölgede olduğumuzu kontrol et
             let inPotential = false
             let V = 0
             
@@ -304,16 +282,13 @@ function App() {
             
             if (inPotential) {
               if (E2 >= V) {
-                // Enerji potansiyelden büyük
                 phiArr[i + 1] = 2 * phiArr[i] - phiArr[i - 1] - 
                   2 * Math.pow(10, massExponent) * dx * dx * (E2 - V) * phiArr[i]
               } else {
-                // Enerji potansiyelden küçük (tünelleme)
                 phiArr[i + 1] = 2 * phiArr[i] - phiArr[i - 1] + 
                   2 * Math.pow(10, massExponent) * dx * dx * (V - E2) * phiArr[i]
               }
             } else {
-              // Potansiyel bölgesi dışında
               phiArr[i + 1] = 2 * phiArr[i] - phiArr[i - 1] - 
                 2 * Math.pow(10, massExponent) * dx * dx * E2 * phiArr[i]
             }
@@ -321,7 +296,7 @@ function App() {
           x_ += dx
         }
         
-        // Yakınsama kontrolü - VB6'daki If i > hassasiyet2 Then...
+        // Yakınsama kontrolü
         if (Math.abs(phiArr[hassasiyet2]) < 1 / Math.pow(10, hassasiyet - 2)) {
           setStatusMessage('Değer yaklaşık olarak bulundu')
           setStatusType('success')
@@ -331,10 +306,7 @@ function App() {
         
         // Parametre güncelleme
         if (neDeğiş === 1) {
-          // Enerji değiştir
           E2 = E2 + azArt * E * 0.01
-          
-          // Sınır kontrolü
           if (E2 <= -2 * E || E2 >= 2 * E) {
             setStatusMessage('Değer Bulunamadı')
             setStatusType('error')
@@ -342,9 +314,7 @@ function App() {
             break
           }
         } else {
-          // Phi(1) değiştir
           phiArr[1] = phiArr[1] + azArt * (1 / Math.pow(10, hassasiyet + 1))
-          
           if (Math.abs(phiArr[9999]) > 1 / Math.pow(10, hassasiyet - 2)) {
             setStatusMessage('Değer yaklaşık olarak bulundu')
             setStatusType('success')
@@ -359,18 +329,16 @@ function App() {
         setStatusType('warning')
       }
       
-      // İstatistikleri hesapla
+      // İstatistikler
       let maxVal = 0, minVal = 0
       for (let i = 0; i < 10000; i++) {
         if (phiArr[i] > maxVal) maxVal = phiArr[i]
         if (phiArr[i] < minVal) minVal = phiArr[i]
       }
       
-      // Enerji seviyesi (sıfır geçişleri)
       let crossings = 0
       for (let i = 1; i < hassasiyet2; i++) {
-        if (Math.sign(phiArr[i]) !== Math.sign(phiArr[i + 1]) && 
-            phiArr[i] !== 0 && phiArr[i + 1] !== 0) {
+        if (Math.sign(phiArr[i]) !== Math.sign(phiArr[i + 1]) && phiArr[i] !== 0) {
           crossings++
         }
       }
@@ -384,9 +352,16 @@ function App() {
         energyLevel: (crossings + 1).toString()
       })
       
+      // ÖNEMLİ: Önce canDraw'u false yap, sonra phi'yi güncelle, sonra canDraw'u true yap
+      setCanDraw(false)
       setPhi([...phiArr])
-      setCanDraw(true)
-      setIsCalculating(false)
+      
+      // Küçük bir gecikme ile canDraw'u true yap
+      setTimeout(() => {
+        setCanDraw(true)
+        setIsCalculating(false)
+      }, 10)
+      
     }, 50)
   }, [energy, xStart, xEnd, potentials, massExponent, variable, changeMode, getPrecisionValues])
   
@@ -482,7 +457,10 @@ function App() {
     setCanDraw(false)
   }
   
-  useEffect(() => { drawCanvas() }, [drawCanvas])
+  // Canvas'ı yeniden çiz - phi veya canDraw değiştiğinde
+  useEffect(() => {
+    drawCanvas()
+  }, [drawCanvas, phi, canDraw])
   
   return (
     <div className="app">
