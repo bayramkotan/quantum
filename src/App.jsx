@@ -283,8 +283,15 @@ function App() {
         level: cross + 1
       })
       
+      // TEST: Basit sinüs dalgası oluştur - çizim çalışıyor mu görelim
+      const testPhi = new Array(10200).fill(0)
+      for (let i = 0; i < 10000; i++) {
+        testPhi[i] = E * 0.5 * Math.sin(i * Math.PI * 6 / 10000)
+      }
+      console.log('Test phi:', testPhi[2500], testPhi[5000], testPhi[7500])
+      
       // Phi'yi güncelle - bu useEffect'i tetikleyecek ve çizecek
-      setPhi([...finalPhi])
+      setPhi([...testPhi])  // finalPhi yerine testPhi kullan
       setIsCalculating(false)
       
     }, 100)
