@@ -25,11 +25,22 @@ function App() {
   const [isCalculating, setIsCalculating] = useState(false)
   
   const canvasRef = useRef(null)
+  const isFirstRender = useRef(true)
   
-  // Sayfa yüklendiğinde otomatik hesapla
+  // Potansiyeller değiştiğinde otomatik hesapla
   useEffect(() => {
-    solve()
-  }, []) // Sadece ilk yüklemede çalışsın
+    if (isFirstRender.current) {
+      isFirstRender.current = false
+      solve()
+    }
+  }, [])
+  
+  // Potansiyeller değiştiğinde yeniden hesapla
+  useEffect(() => {
+    if (!isFirstRender.current) {
+      solve()
+    }
+  }, [potentials])
 
   // Canvas çizimi
   useEffect(() => {
@@ -375,9 +386,6 @@ function App() {
     setPotentials([...potentials, { v, x0, xs }])
     setNewPotential({ v: '', x0: '', xs: '' })
     setShowPotentialModal(false)
-    
-    // Otomatik hesapla
-    setTimeout(() => solve(), 100)
   }
 
   const clearAll = () => {
@@ -455,19 +463,13 @@ function App() {
               {potentials.length === 0 ? <div className="empty">Potansiyel yok</div> : potentials.map((p,i) => (
                 <div key={i} style={{display:'flex',justifyContent:'space-between',padding:'4px 0'}}>
                   <span>V={p.v}, X₀={p.x0}, Xₛ={p.xs}</span>
-                  <button className="delete-btn" onClick={() => {
-                    setPotentials(potentials.filter((_,j)=>j!==i))
-                    setTimeout(() => solve(), 100)
-                  }}>×</button>
+                  <button className="delete-btn" onClick={() => setPotentials(potentials.filter((_,j)=>j!==i))}>×</button>
                 </div>
               ))}
             </div>
             <div className="btn-row">
               <button className="btn btn-primary" onClick={() => setShowPotentialModal(true)}>+ Ekle</button>
-              <button className="btn btn-danger" onClick={() => {
-                setPotentials([])
-                setTimeout(() => solve(), 100)
-              }}>Temizle</button>
+              <button className="btn btn-danger" onClick={() => setPotentials([])}>Temizle</button>
             </div>
           </section>
           
