@@ -349,13 +349,19 @@ function App() {
   }
 
   const addPot = () => {
-    const v = parseFloat(newPotential.v)
+    let v = parseFloat(newPotential.v)
     const x0 = parseFloat(newPotential.x0)
     const xs = parseFloat(newPotential.xs)
     const Lo = parseFloat(xStart)
     const Ls = parseFloat(xEnd)
     
     if (isNaN(v) || isNaN(x0) || isNaN(xs)) { alert('Geçerli değer girin'); return }
+    
+    // Negatif potansiyel girilirse pozitife çevir
+    if (v < 0) {
+      v = Math.abs(v)
+    }
+    
     if (x0 < Lo || xs > Ls || x0 >= xs) { alert('Aralık hatalı'); return }
     
     setPotentials([...potentials, { v, x0, xs }])
