@@ -299,13 +299,17 @@ function App() {
         'min': mn
       })
       
-      // Eğer phi değerleri çok küçükse, ölçekle
-      if (Math.abs(mx) < 1e-10 && Math.abs(mn) < 1e-10) {
-        console.log('Phi değerleri çok küçük, test sinüsü kullanılıyor')
-        // Test: Sinüs dalgası
-        for (let i = 0; i < 10000; i++) {
-          phiArr[i] = E * 0.3 * Math.sin(i * Math.PI * 3 / 10000)
+      // Phi değerlerini normalize et - max değer E'nin %30'u olsun
+      const maxAbs = Math.max(Math.abs(mx), Math.abs(mn))
+      if (maxAbs > 0 && maxAbs < E * 0.1) {
+        const scale = (E * 0.3) / maxAbs
+        for (let i = 0; i < 10200; i++) {
+          phiArr[i] = phiArr[i] * scale
         }
+        // Yeniden max/min hesapla
+        mx = mx * scale
+        mn = mn * scale
+        console.log('Normalize edildi, yeni max:', mx, 'min:', mn)
       }
       
       setResults({
