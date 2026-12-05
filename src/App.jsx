@@ -1,540 +1,646 @@
-import { useState, useRef, useEffect } from 'react'
-import './App.css'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Plot, { fmt } from './components/Plot.jsx'
+import Ladder from './components/Ladder.jsx'
+import PotentialTable from './components/PotentialTable.jsx'
+import PhiTable from './components/PhiTable.jsx'
+import { STRINGS } from './i18n.js'
+import { DEFAULT_CONFIG, PRESETS } from './presets.js'
+import {
+  PRECISION,
+  analyticLevel,
+  eigenstate,
+  fixedEnergy,
+  makeProblem,
+  maxResolvableLevel,
+  searchFrom,
+  spectrum,
+} from './physics/solver.js'
+import {
+  configFromHash,
+  configFromJson,
+  configToHash,
+  configToJson,
+  download,
+  sanitiseConfig,
+  stateToCsv,
+  storage,
+} from './lib/io.js'
 
-function App() {
-  const [energy, setEnergy] = useState('4')
-  const [xStart, setXStart] = useState('0')
-  const [xEnd, setXEnd] = useState('20')
-  const [massExponent, setMassExponent] = useState(0)
-  const [variable, setVariable] = useState('energy')
-  const [changeMode, setChangeMode] = useState('increase')
-  const [precision, setPrecision] = useState(2)
-  const [drawMode, setDrawMode] = useState('line')
-  const [potentials, setPotentials] = useState([
-    { v: 2, x0: 8, xs: 15 },
-    { v: 5, x0: 5, xs: 8 }
-  ])
-  const [showPotentialModal, setShowPotentialModal] = useState(false)
-  const [newPotential, setNewPotential] = useState({ v: '', x0: '', xs: '' })
-  const [showPhiModal, setShowPhiModal] = useState(false)
-  const [phiViewRange, setPhiViewRange] = useState('main')
-  const [phi, setPhi] = useState([])
-  const [results, setResults] = useState({})
-  const [statusMessage, setStatusMessage] = useState('')
-  const [statusType, setStatusType] = useState('success')
-  const [isCalculating, setIsCalculating] = useState(false)
-  
-  const canvasRef = useRef(null)
-  const isFirstRender = useRef(true)
-  
-  // Potansiyeller değiştiğinde otomatik hesapla
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false
-      solve()
-    }
-  }, [])
-  
-  // Potansiyeller değiştiğinde yeniden hesapla
-  useEffect(() => {
-    if (!isFirstRender.current) {
-      solve()
-    }
-  }, [potentials])
+const VERSION = __APP_VERSION__
 
-  // Canvas çizimi
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    
-    const ctx = canvas.getContext('2d')
-    const W = canvas.width
-    const H = canvas.height
-    
-    ctx.fillStyle = '#0a0a15'
-    ctx.fillRect(0, 0, W, H)
-    
-    const E = parseFloat(energy) || 100
-    const Lo = parseFloat(xStart) || 0
-    const Ls = parseFloat(xEnd) || 20
-    
-    if (Lo >= Ls) return
-    
-    const pad = 50
-    const pW = W - pad * 2
-    const pH = H - pad * 2
-    
-    let maxY = E
-    let minY = 0
-    
-    // Potansiyellerin min/max değerlerini kontrol et (negatif potansiyeller için)
-    potentials.forEach(p => { 
-      if (p.v > maxY) maxY = p.v
-      if (p.v < minY) minY = p.v
-    })
-    
-    if (phi.length > 0) {
-      for (let i = 0; i < 10000; i++) {
-        if (phi[i] > maxY) maxY = phi[i]
-        if (phi[i] < minY) minY = phi[i]
-      }
-    }
-    
-    // Alt ve üst sınırları ayarla
-    if (minY >= 0) minY = -maxY * 0.1
-    maxY *= 1.15
-    minY *= 1.15
-    
-    const toX = x => pad + ((x - Lo) / (Ls - Lo)) * pW
-    const toY = y => pad + pH - ((y - minY) / (maxY - minY)) * pH
-    
-    // Grid
-    ctx.strokeStyle = '#1a1a2e'
-    ctx.lineWidth = 1
-    for (let i = 0; i <= 10; i++) {
-      ctx.beginPath()
-      ctx.moveTo(pad + pW * i / 10, pad)
-      ctx.lineTo(pad + pW * i / 10, H - pad)
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(pad, pad + pH * i / 10)
-      ctx.lineTo(W - pad, pad + pH * i / 10)
-      ctx.stroke()
-    }
-    
-    // X ekseni
-    ctx.strokeStyle = '#4a9eff'
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.moveTo(pad, toY(0))
-    ctx.lineTo(W - pad, toY(0))
-    ctx.stroke()
-    
-    // Duvarlar
-    ctx.strokeStyle = '#00ff88'
-    ctx.lineWidth = 3
-    ctx.beginPath()
-    ctx.moveTo(toX(Lo), toY(E))
-    ctx.lineTo(toX(Lo), toY(0))
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.moveTo(toX(Ls), toY(E))
-    ctx.lineTo(toX(Ls), toY(0))
-    ctx.stroke()
-    
-    // Potansiyeller
-    potentials.forEach(p => {
-      ctx.strokeStyle = '#ffff00'
-      ctx.lineWidth = 2
-      // Sol dikey çizgi
-      ctx.beginPath()
-      ctx.moveTo(toX(p.x0), toY(0))
-      ctx.lineTo(toX(p.x0), toY(p.v))
-      ctx.stroke()
-      // Sağ dikey çizgi
-      ctx.beginPath()
-      ctx.moveTo(toX(p.xs), toY(p.v))
-      ctx.lineTo(toX(p.xs), toY(0))
-      ctx.stroke()
-      // Üst/alt yatay çizgi (kırmızı)
-      ctx.strokeStyle = '#ff4444'
-      ctx.beginPath()
-      ctx.moveTo(toX(p.x0), toY(p.v))
-      ctx.lineTo(toX(p.xs), toY(p.v))
-      ctx.stroke()
-    })
-    
-    // Dalga fonksiyonu
-    if (phi.length > 0 && phi.some(v => v !== 0)) {
-      const dx = (Ls - Lo) / 10000
-      
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(pad, pad, pW, pH)
-      ctx.clip()
-      
-      ctx.strokeStyle = '#00ffff'
-      ctx.lineWidth = 2
-      
-      if (drawMode === 'line') {
-        ctx.beginPath()
-        for (let i = 0; i < 10000; i++) {
-          const x = Lo + i * dx
-          const px = toX(x)
-          const py = toY(phi[i])
-          if (i === 0) ctx.moveTo(px, py)
-          else ctx.lineTo(px, py)
-        }
-        ctx.stroke()
-      } else {
-        ctx.fillStyle = '#00ffff'
-        for (let i = 0; i < 10000; i += 3) {
-          const x = Lo + i * dx
-          ctx.fillRect(toX(x) - 1, toY(phi[i]) - 1, 3, 3)
-        }
-      }
-      
-      ctx.restore()
-    }
-    
-    // Etiketler
-    ctx.fillStyle = '#888'
-    ctx.font = '12px monospace'
-    ctx.textAlign = 'left'
-    ctx.fillText(`E: ${E}`, 10, 20)
-    ctx.fillText(`Lo: ${Lo}`, pad, H - 10)
-    ctx.textAlign = 'right'
-    ctx.fillText(`Ls: ${Ls}`, W - pad, H - 10)
-    ctx.fillText(maxY.toFixed(1), pad - 5, pad + 12)
-    ctx.fillText(minY.toFixed(1), pad - 5, H - pad)
-    
-  }, [energy, xStart, xEnd, potentials, phi, drawMode])
-
-  // Schrödinger çöz - VB6'ya tam sadık
-  const solve = () => {
-    let E = parseFloat(energy)
-    const Lo = parseFloat(xStart)
-    const Ls = parseFloat(xEnd)
-    
-    if (isNaN(E) || isNaN(Lo) || isNaN(Ls) || Lo >= Ls) {
-      setStatusMessage('Geçerli değerler girin')
-      setStatusType('error')
-      return
-    }
-    
-    // Negatif enerji kontrolü - pozitife çevir
-    if (E < 0) {
-      E = Math.abs(E)
-      setEnergy(E.toString())
-    }
-    
-    if (E === 0) {
-      setStatusMessage('Enerji sıfır olamaz')
-      setStatusType('error')
-      return
-    }
-    
-    setIsCalculating(true)
-    setStatusMessage('Hesaplanıyor...')
-    setStatusType('info')
-    
-    setTimeout(() => {
-      // Hassasiyet değerleri - VB6'daki gibi
-      const hassasiyet = precision === 1 ? 4 : precision === 2 ? 5 : 6
-      const hassasiyet2 = precision === 1 ? 7000 : precision === 2 ? 8000 : 9000
-      
-      const dx = (Ls - Lo) / 10000
-      const azArt = changeMode === 'increase' ? 1 : -1
-      const neDegis = variable === 'energy' ? 1 : 0
-      const mass = Math.pow(10, massExponent)
-      
-      // Global phi array - VB6'daki gibi
-      let phiArr = new Array(10200).fill(0)
-      phiArr[0] = 0
-      phiArr[1] = 1 / Math.pow(10, hassasiyet)
-      
-      let E2 = E
-      let found = false
-      let maxIter = 10000
-      
-      // Ana döngü - VB6'daki Do...Loop
-      for (let iter = 0; iter < maxIter && !found; iter++) {
-        
-        // x_ her iterasyonda sıfırla - VB6'daki gibi
-        let x_ = Lo
-        
-        // Phi hesapla - VB6: For i = 1 To 10198
-        for (let i = 1; i <= 10198; i++) {
-          
-          if (potentials.length === 0) {
-            // Potansiyel yok
-            phiArr[i + 1] = 2 * phiArr[i] - phiArr[i - 1] - 2 * mass * dx * dx * E2 * phiArr[i]
-          } else {
-            // Potansiyel var
-            let inPot = false
-            let V = 0
-            
-            for (const pot of potentials) {
-              if (x_ >= pot.x0 && x_ < pot.xs) {
-                inPot = true
-                V = pot.v
-                break
-              }
-            }
-            
-            if (inPot) {
-              if (E2 >= V) {
-                phiArr[i + 1] = 2 * phiArr[i] - phiArr[i - 1] - 2 * mass * dx * dx * (E2 - V) * phiArr[i]
-              } else {
-                phiArr[i + 1] = 2 * phiArr[i] - phiArr[i - 1] + 2 * mass * dx * dx * (V - E2) * phiArr[i]
-              }
-            } else {
-              phiArr[i + 1] = 2 * phiArr[i] - phiArr[i - 1] - 2 * mass * dx * dx * E2 * phiArr[i]
-            }
-          }
-          
-          x_ += dx
-        }
-        
-        // Parametre güncelle - VB6'daki gibi hesaplamadan SONRA
-        if (neDegis === 1) {
-          E2 = E2 + azArt * E * 0.05
-        } else {
-          phiArr[1] = phiArr[1] + azArt * (1 / Math.pow(10, hassasiyet + 1))
-        }
-        
-        // Sınır kontrolü
-        if (neDegis === 1) {
-          // Enerji sadece pozitif olabilir
-          if (E2 <= 0 || E2 >= 2 * E) {
-            setStatusMessage('Değer Bulunamadı')
-            setStatusType('error')
-            found = true
-            break
-          }
-        } else {
-          const thresh = 1 / Math.pow(10, hassasiyet - 2)
-          if (Math.abs(phiArr[9999]) > thresh) {
-            setStatusMessage('Değer yaklaşık olarak bulundu')
-            setStatusType('success')
-            found = true
-            break
-          }
-        }
-        
-        // Yakınsama kontrolü - VB6: If i > hassasiyet2 Then If phi(i) < threshold
-        const threshold = 1 / Math.pow(10, hassasiyet - 2)
-        if (Math.abs(phiArr[hassasiyet2]) < threshold) {
-          setStatusMessage('Değer yaklaşık olarak bulundu')
-          setStatusType('success')
-          found = true
-          break
-        }
-      }
-      
-      if (!found) {
-        setStatusMessage('Maksimum iterasyon')
-        setStatusType('warning')
-      }
-      
-      // İstatistik
-      let mx = -Infinity, mn = Infinity
-      for (let i = 0; i < 10000; i++) {
-        if (phiArr[i] > mx) mx = phiArr[i]
-        if (phiArr[i] < mn) mn = phiArr[i]
-      }
-      
-      let cross = 0
-      for (let i = 1; i < hassasiyet2; i++) {
-        if (phiArr[i] * phiArr[i-1] < 0) cross++
-      }
-      
-      // Debug: phi değerlerini kontrol et
-      console.log('Hesaplama bitti:', {
-        E2,
-        'phi[1]': phiArr[1],
-        'phi[5000]': phiArr[5000],
-        'phi[9999]': phiArr[9999],
-        'max': mx,
-        'min': mn
-      })
-      
-      // Phi değerlerini normalize et - max değer E'nin %30'u olsun
-      const maxAbs = Math.max(Math.abs(mx), Math.abs(mn))
-      if (maxAbs > 0 && maxAbs < E * 0.1) {
-        const scale = (E * 0.3) / maxAbs
-        for (let i = 0; i < 10200; i++) {
-          phiArr[i] = phiArr[i] * scale
-        }
-        // Yeniden max/min hesapla
-        mx = mx * scale
-        mn = mn * scale
-        console.log('Normalize edildi, yeni max:', mx, 'min:', mn)
-      }
-      
-      setResults({
-        realEnergy: E2.toExponential(6),
-        realPhi1: phiArr[1].toExponential(6),
-        phiMax: mx.toExponential(6),
-        phiMin: mn.toExponential(6),
-        phi9999: phiArr[9999].toExponential(6),
-        level: cross + 1
-      })
-      
-      setPhi([...phiArr])
-      setIsCalculating(false)
-      
-    }, 100)
+function NumberField({ label, value, onCommit, hint, id, positive }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+  const commit = () => {
+    let v = Number(String(text).replace(',', '.'))
+    if (!Number.isFinite(v)) return setText(String(value))
+    if (positive) v = Math.abs(v)
+    setText(String(v))
+    if (v !== value) onCommit(v)
   }
-
-  const addPot = () => {
-    let v = parseFloat(newPotential.v)
-    const x0 = parseFloat(newPotential.x0)
-    const xs = parseFloat(newPotential.xs)
-    const Lo = parseFloat(xStart)
-    const Ls = parseFloat(xEnd)
-    
-    if (isNaN(v) || isNaN(x0) || isNaN(xs)) { alert('Geçerli değer girin'); return }
-    
-    // Negatif potansiyel girilirse pozitife çevir
-    if (v < 0) {
-      v = Math.abs(v)
-    }
-    
-    if (x0 < Lo || xs > Ls || x0 >= xs) { alert('Aralık hatalı'); return }
-    
-    setPotentials([...potentials, { v, x0, xs }])
-    setNewPotential({ v: '', x0: '', xs: '' })
-    setShowPotentialModal(false)
-  }
-
-  const clearAll = () => {
-    setPhi([])
-    setResults({})
-    setStatusMessage('')
-    setPotentials([])
-  }
-
   return (
-    <div className="app">
-      <header className="header">
-        <h1>⚛️ Quantum Mechanics</h1>
-        <p>Schrödinger Denklemi Çözücü</p>
-      </header>
-      
-      <div className="main-container">
-        <div className="left-panel">
-          <section>
-            <h3>📊 Parametreler</h3>
-            <div className="input-group">
-              <label>Enerji (E)</label>
-              <input type="number" value={energy} onChange={e => setEnergy(e.target.value)} />
-            </div>
-            <div className="input-row">
-              <div className="input-group">
-                <label>Lo (Başlangıç)</label>
-                <input type="number" value={xStart} onChange={e => setXStart(e.target.value)} />
-              </div>
-              <div className="input-group">
-                <label>Ls (Bitiş)</label>
-                <input type="number" value={xEnd} onChange={e => setXEnd(e.target.value)} />
-              </div>
-            </div>
-            <div className="input-group">
-              <label>Kütle Üssü (10^n): {massExponent}</label>
-              <input type="range" min="-10" max="10" value={massExponent} onChange={e => setMassExponent(+e.target.value)} />
-            </div>
-          </section>
-          
-          <section>
-            <h3>⚙️ Seçenekler</h3>
-            <div className="option-group">
-              <label>Değişen:</label>
-              <div className="radio-group">
-                <label><input type="radio" checked={variable === 'energy'} onChange={() => setVariable('energy')} /> Enerji</label>
-                <label><input type="radio" checked={variable === 'phi1'} onChange={() => setVariable('phi1')} /> Phi(1)</label>
-              </div>
-            </div>
-            <div className="option-group">
-              <label>Değişim:</label>
-              <div className="radio-group">
-                <label><input type="radio" checked={changeMode === 'increase'} onChange={() => setChangeMode('increase')} /> Artır</label>
-                <label><input type="radio" checked={changeMode === 'decrease'} onChange={() => setChangeMode('decrease')} /> Azalt</label>
-              </div>
-            </div>
-            <div className="option-group">
-              <label>Hassasiyet:</label>
-              <div className="radio-group">
-                {[1,2,3].map(p => <label key={p}><input type="radio" checked={precision===p} onChange={() => setPrecision(p)} /> {p}</label>)}
-              </div>
-            </div>
-            <div className="option-group">
-              <label>Çizim:</label>
-              <div className="radio-group">
-                <label><input type="radio" checked={drawMode === 'line'} onChange={() => setDrawMode('line')} /> Çizgi</label>
-                <label><input type="radio" checked={drawMode === 'point'} onChange={() => setDrawMode('point')} /> Nokta</label>
-              </div>
-            </div>
-          </section>
-          
-          <section>
-            <h3>⬛ Potansiyeller ({potentials.length})</h3>
-            <div className="potential-list">
-              {potentials.length === 0 ? <div className="empty">Potansiyel yok</div> : potentials.map((p,i) => (
-                <div key={i} style={{display:'flex',justifyContent:'space-between',padding:'4px 0'}}>
-                  <span>V={p.v}, X₀={p.x0}, Xₛ={p.xs}</span>
-                  <button className="delete-btn" onClick={() => setPotentials(potentials.filter((_,j)=>j!==i))}>×</button>
-                </div>
-              ))}
-            </div>
-            <div className="btn-row">
-              <button className="btn btn-primary" onClick={() => setShowPotentialModal(true)}>+ Ekle</button>
-              <button className="btn btn-danger" onClick={() => setPotentials([])}>Temizle</button>
-            </div>
-          </section>
-          
-          <div className="actions">
-            <button className="btn btn-success btn-large" onClick={solve} disabled={isCalculating}>
-              {isCalculating ? '⏳ Hesaplanıyor...' : '🔬 Fonksiyonu Bul'}
-            </button>
-            <button className="btn btn-purple btn-large" onClick={clearAll}>🗑 Temizle</button>
-          </div>
-        </div>
-        
-        <div className="right-panel">
-          <div className="canvas-container">
-            <canvas ref={canvasRef} width={800} height={450} />
-          </div>
-          
-          <div className="results-container">
-            <h3>📋 Sonuçlar</h3>
-            {statusMessage && <div className={`status ${statusType}`}>{statusMessage}</div>}
-            <div className="results-grid">
-              <div className="result-card" style={{borderColor:'#4a9eff'}}><div className="label">Gerçek Enerji</div><div className="value" style={{color:'#4a9eff'}}>{results.realEnergy || '—'}</div></div>
-              <div className="result-card" style={{borderColor:'#00ff88'}}><div className="label">Gerçek Phi(1)</div><div className="value" style={{color:'#00ff88'}}>{results.realPhi1 || '—'}</div></div>
-              <div className="result-card" style={{borderColor:'#ffaa00'}}><div className="label">Phi Max</div><div className="value" style={{color:'#ffaa00'}}>{results.phiMax || '—'}</div></div>
-              <div className="result-card" style={{borderColor:'#ff6b6b'}}><div className="label">Phi Min</div><div className="value" style={{color:'#ff6b6b'}}>{results.phiMin || '—'}</div></div>
-              <div className="result-card" style={{borderColor:'#aa66ff'}}><div className="label">Phi(9999)</div><div className="value" style={{color:'#aa66ff'}}>{results.phi9999 || '—'}</div></div>
-              <div className="result-card" style={{borderColor:'#ff66aa'}}><div className="label">Enerji Seviyesi</div><div className="value" style={{color:'#ff66aa'}}>{results.level || '—'}</div></div>
-            </div>
-          </div>
-        </div>
+    <label className="field" htmlFor={id}>
+      <span className="field-label">{label}</span>
+      <input
+        id={id}
+        inputMode="decimal"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
+  )
+}
+
+function Seg({ value, options, onChange, label, disabled }) {
+  return (
+    <div className="seg-field">
+      <span className="field-label">{label}</span>
+      <div className="seg" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            disabled={disabled}
+            onClick={() => onChange(o.value)}
+          >
+            {o.label}
+          </button>
+        ))}
       </div>
-      
-      {showPotentialModal && (
-        <div className="modal-overlay" onClick={() => setShowPotentialModal(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <h3>Potansiyel Ekle</h3>
-            <div className="input-group"><label>V</label><input type="number" value={newPotential.v} onChange={e => setNewPotential({...newPotential, v: e.target.value})} /></div>
-            <div className="input-group"><label>X₀</label><input type="number" value={newPotential.x0} onChange={e => setNewPotential({...newPotential, x0: e.target.value})} /></div>
-            <div className="input-group"><label>Xₛ</label><input type="number" value={newPotential.xs} onChange={e => setNewPotential({...newPotential, xs: e.target.value})} /></div>
-            <div className="btn-row"><button className="btn btn-success" onClick={addPot}>Ekle</button><button className="btn btn-gray" onClick={() => setShowPotentialModal(false)}>İptal</button></div>
-          </div>
-        </div>
-      )}
-      
-      {showPhiModal && (
-        <div className="modal-overlay" onClick={() => setShowPhiModal(false)}>
-          <div className="modal" style={{width:'400px',maxHeight:'70vh'}} onClick={e => e.stopPropagation()}>
-            <h3>{phiViewRange === 'main' ? 'Phi (0-9999)' : 'Phi (10000-10199)'}</h3>
-            <div style={{maxHeight:'400px',overflow:'auto',background:'#0a0a15',padding:'10px',borderRadius:'6px',fontSize:'11px'}}>
-              {phi.length > 0 && Array.from({length: phiViewRange === 'main' ? 10000 : 200}, (_,i) => {
-                const idx = phiViewRange === 'main' ? i : 10000 + i
-                return <div key={idx}>phi({idx}) = {phi[idx]?.toExponential(8)}</div>
-              })}
-            </div>
-            <div className="btn-row" style={{marginTop:'10px'}}>
-              <button className="btn btn-primary" onClick={() => setPhiViewRange('main')}>0-9999</button>
-              <button className="btn btn-danger" onClick={() => setPhiViewRange('ext')}>10000+</button>
-              <button className="btn btn-gray" onClick={() => setShowPhiModal(false)}>Kapat</button>
-            </div>
-          </div>
-        </div>
-      )}
-      
-      <footer><p>Quantum Mechanics | Bayram Kotan</p></footer>
     </div>
   )
 }
 
-export default App
+function Check({ checked, onChange, children }) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>{children}</span>
+    </label>
+  )
+}
+
+function initialConfig() {
+  return configFromHash(window.location.hash) || sanitiseConfig(storage.get('quantum.config', DEFAULT_CONFIG))
+}
+
+export default function App() {
+  const [lang, setLang] = useState(() => storage.get('quantum.lang', 'tr'))
+  const [theme, setTheme] = useState(() => storage.get('quantum.theme', 'paper'))
+  const [config, setConfig] = useState(initialConfig)
+  const [override, setOverride] = useState(null)
+  const [superposition, setSuperposition] = useState([])
+  const [playing, setPlaying] = useState(false)
+  const [speed, setSpeed] = useState(1)
+  const [time, setTime] = useState(0)
+  const [phiOpen, setPhiOpen] = useState(false)
+  const [toast, setToast] = useState(null)
+  const plotRef = useRef(null)
+  const fileRef = useRef(null)
+  const s = STRINGS[lang]
+
+  const set = useCallback((patch) => setConfig((c) => ({ ...c, ...patch })), [])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    storage.set('quantum.theme', theme)
+  }, [theme])
+  useEffect(() => {
+    document.documentElement.lang = lang
+    storage.set('quantum.lang', lang)
+  }, [lang])
+  useEffect(() => {
+    storage.set('quantum.config', config)
+    window.history.replaceState(null, '', configToHash(config))
+  }, [config])
+  useEffect(() => {
+    if (!toast) return undefined
+    const t = setTimeout(() => setToast(null), 2600)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  const tol = PRECISION[config.precision].tol
+
+  const problem = useMemo(() => {
+    try {
+      return makeProblem({
+        Lo: config.Lo,
+        Ls: config.Ls,
+        blocks: config.blocks,
+        massExponent: config.massExponent,
+        periodic: config.periodic,
+      })
+    } catch {
+      return null
+    }
+  }, [config.Lo, config.Ls, config.blocks, config.massExponent, config.periodic])
+
+  // Any change to the physics or the search restarts from "Fonksiyonu bul".
+  useEffect(() => {
+    setOverride(null)
+    setSuperposition([])
+    setPlaying(false)
+  }, [problem, config.E, config.direction, config.variable, config.precision])
+
+  const result = useMemo(() => {
+    if (!problem) return { error: 'badRange' }
+    if (config.variable === 'phi1') {
+      return fixedEnergy(problem, config.E, Math.pow(10, -PRECISION[config.precision].phi1Exp))
+    }
+    return searchFrom(problem, config.E, config.direction, tol)
+  }, [problem, config.E, config.direction, config.variable, config.precision, tol])
+
+  const shown = useMemo(() => {
+    if (!problem) return null
+    if (override) return eigenstate(problem, override, tol)
+    return result.error ? null : result
+  }, [problem, override, result, tol])
+
+  const selectedN = shown ? shown.n : null
+  const topLevel = Math.max(selectedN || 0, ...superposition)
+
+  const levels = useMemo(
+    () => (problem ? spectrum(problem, config.levelCount, tol, topLevel) : []),
+    [problem, config.levelCount, tol, topLevel],
+  )
+
+  const others = useMemo(() => {
+    if (!problem || !config.showAll || config.view === 'raw') return null
+    return levels.filter((l) => l.n !== selectedN).map((l) => eigenstate(problem, l.n, tol))
+  }, [problem, config.showAll, config.view, levels, selectedN, tol])
+
+  const superStates = useMemo(
+    () => (problem && superposition.length >= 2 ? superposition.map((n) => eigenstate(problem, n, tol)) : null),
+    [problem, superposition, tol],
+  )
+
+  const evolution = useMemo(() => {
+    if (!superStates || !problem) return null
+    const len = problem.total + 1
+    const re = new Float64Array(len)
+    const im = new Float64Array(len)
+    const c = 1 / Math.sqrt(superStates.length)
+    for (const st of superStates) {
+      const cr = c * Math.cos(-st.E * time)
+      const ci = c * Math.sin(-st.E * time)
+      for (let i = 0; i <= problem.N; i++) {
+        re[i] += cr * st.psi[i]
+        im[i] += ci * st.psi[i]
+      }
+    }
+    const prob = new Float64Array(len)
+    for (let i = 0; i <= problem.N; i++) prob[i] = re[i] * re[i] + im[i] * im[i]
+    const base = superStates.reduce((a, st) => a + st.E, 0) / superStates.length
+    return { re, prob, base }
+  }, [superStates, problem, time])
+
+  // Animation clock: one slowest beat period ≈ 8 s at speed 1.
+  useEffect(() => {
+    if (!playing || !superStates) return undefined
+    const Es = superStates.map((st) => st.E)
+    const beat = Math.max(Math.max(...Es) - Math.min(...Es), 1e-12)
+    const perSecond = ((2 * Math.PI) / beat / 8) * speed
+    let raf
+    let last = performance.now()
+    const tick = (now) => {
+      setTime((t) => t + ((now - last) / 1000) * perSecond)
+      last = now
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [playing, superStates, speed])
+
+  const yRange = useMemo(() => {
+    const top = Math.max(
+      problem ? problem.vMax : 0,
+      Number.isFinite(config.E) ? config.E : 0,
+      ...levels.map((l) => l.E),
+      shown ? shown.E : 0,
+      1e-12,
+    )
+    const yMax = top * 1.14
+    return { yMin: -0.06 * yMax, yMax }
+  }, [problem, config.E, levels, shown])
+
+  const pickLevel = useCallback(
+    (n, additive) => {
+      if (additive) {
+        setSuperposition((sp) => {
+          const base = sp.length ? sp : selectedN ? [selectedN] : []
+          const next = base.includes(n) ? base.filter((k) => k !== n) : [...base, n].sort((a, b) => a - b)
+          return next
+        })
+        setTime(0)
+      } else {
+        setOverride(n)
+        setSuperposition([])
+        setPlaying(false)
+      }
+    },
+    [selectedN],
+  )
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = e.target.tagName
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target.isContentEditable) return
+      if (!problem) return
+      if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && selectedN) {
+        e.preventDefault()
+        const n = Math.max(1, Math.min(maxResolvableLevel(problem), selectedN + (e.key === 'ArrowUp' ? 1 : -1)))
+        pickLevel(n, false)
+      }
+      if (e.key === ' ' && superposition.length >= 2) {
+        e.preventDefault()
+        setPlaying((p) => !p)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [problem, selectedN, superposition, pickLevel])
+
+  const applyPreset = (key) => {
+    if (!key) return
+    const p = PRESETS[key]
+    setConfig((c) => ({ ...c, ...p, blocks: p.blocks.map((b) => ({ ...b })) }))
+  }
+
+  const onOpen = async (e) => {
+    const file = e.target.files && e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      setConfig(configFromJson(await file.text()))
+      setToast(s.loaded)
+    } catch {
+      setToast(s.loadError)
+    }
+  }
+
+  const onPng = () => {
+    const c = plotRef.current && plotRef.current.canvas()
+    if (!c) return
+    c.toBlob((b) => b && download(`quantum-${shown && shown.n ? 'n' + shown.n : 'plot'}.png`, b))
+  }
+
+  const onLink = async () => {
+    const url = window.location.href.split('#')[0] + configToHash(config)
+    try {
+      await navigator.clipboard.writeText(url)
+      setToast(s.linkCopied)
+    } catch {
+      window.prompt(s.copyLink, url)
+    }
+  }
+
+  // Status line
+  let status = null
+  if (!problem) status = { kind: 'error', text: s.badRange }
+  else if (override && shown) status = { kind: 'ok', text: s.statusFound(shown.n, fmt(shown.E, 8)) }
+  else if (result.error === 'noLevelBelow') status = { kind: 'error', text: s.noLevelBelow }
+  else if (result.error === 'beyondResolution') status = { kind: 'error', text: s.beyondResolution(result.n) }
+  else if (shown && shown.n) status = { kind: 'ok', text: s.statusFound(shown.n, fmt(shown.E, 8)) }
+  else if (shown) status = { kind: Math.abs(shown.residual) < 1e-3 ? 'ok' : 'warn', text: s.statusFixed(fmt(shown.residual, 3)) }
+
+  const emptyWell = problem && problem.blocks.every((b) => b.v === 0)
+  const analytic = emptyWell && shown && shown.n ? analyticLevel(problem, shown.n) : null
+
+  let caption = ''
+  if (evolution) caption = s.figEvolution(superposition.join(', '))
+  else if (shown && shown.n) caption = s.figState(shown.n, fmt(shown.E, 6))
+  else if (shown) caption = s.figFixed(fmt(shown.E, 6))
+
+  const readouts = shown
+    ? [
+        [s.realEnergy, fmt(shown.E, 8), 'big'],
+        [s.level, shown.n ?? '—', 'big'],
+        [s.nodes, shown.n ? shown.n - 1 : shown.nodes],
+        [s.meanX, fmt(shown.obs.meanX, 5)],
+        [s.deltaX, fmt(shown.obs.deltaX, 5)],
+        [s.meanT, fmt(shown.obs.meanT, 5)],
+        [s.meanV, fmt(shown.obs.meanV, 5)],
+        [s.forbidden, `${fmt(shown.obs.forbidden * 100, 3)} %`],
+        [s.psiMax, fmt(shown.obs.max, 5)],
+        [s.psiMin, fmt(shown.obs.min, 5)],
+        ...(shown.n ? [] : [[s.residual, fmt(shown.residual, 4)]]),
+        ...(analytic
+          ? [
+              [s.analytic, fmt(analytic, 8)],
+              [s.analyticError, fmt(Math.abs(shown.E - analytic) / analytic, 2)],
+            ]
+          : []),
+      ]
+    : []
+
+  return (
+    <div className="app">
+      <header className="masthead">
+        <div className="brand">
+          <h1>
+            Quantum<span className="psi-mark" aria-hidden="true">ψ</span>
+          </h1>
+          <p>{s.subtitle}</p>
+        </div>
+        <nav className="toolbar" aria-label="toolbar">
+          <div className="tool-group">
+            <button type="button" className="btn" onClick={() => fileRef.current.click()}>
+              {s.open}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => download('quantum-config.json', configToJson(config, VERSION), 'application/json')}
+            >
+              {s.save}
+            </button>
+            <button type="button" className="btn" onClick={onLink}>
+              {s.copyLink}
+            </button>
+            <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={onOpen} />
+          </div>
+          <div className="tool-group">
+            <button
+              type="button"
+              className="btn"
+              disabled={!shown}
+              onClick={() => download(`quantum-n${shown.n ?? 'E'}.csv`, stateToCsv(problem, shown), 'text/csv')}
+            >
+              {s.exportCsv}
+            </button>
+            <button type="button" className="btn" onClick={onPng}>
+              {s.exportPng}
+            </button>
+            <button type="button" className="btn" disabled={!shown} onClick={() => setPhiOpen(true)}>
+              {s.phiTable}
+            </button>
+          </div>
+          <div className="tool-group">
+            <div className="seg seg-small" role="radiogroup" aria-label="Language">
+              {['tr', 'en'].map((l) => (
+                <button key={l} type="button" role="radio" aria-checked={lang === l} onClick={() => setLang(l)}>
+                  {l.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            <div className="seg seg-small" role="radiogroup" aria-label="Theme">
+              <button type="button" role="radio" aria-checked={theme === 'paper'} onClick={() => setTheme('paper')}>
+                {s.themePaper}
+              </button>
+              <button type="button" role="radio" aria-checked={theme === 'board'} onClick={() => setTheme('board')}>
+                {s.themeBoard}
+              </button>
+            </div>
+          </div>
+        </nav>
+      </header>
+
+      <main className="layout">
+        <aside className="controls">
+          <section>
+            <h2>{s.well}</h2>
+            <NumberField id="E" label={s.energy} value={config.E} positive onCommit={(E) => set({ E })} />
+            <div className="pair">
+              <NumberField id="Lo" label={s.lo} value={config.Lo} onCommit={(Lo) => set({ Lo })} />
+              <NumberField id="Ls" label={s.ls} value={config.Ls} onCommit={(Ls) => set({ Ls })} />
+            </div>
+            <label className="field" htmlFor="mass">
+              <span className="field-label">
+                {s.massExp} <output>{config.massExponent}</output>
+              </span>
+              <input
+                id="mass"
+                type="range"
+                min="-10"
+                max="10"
+                step="1"
+                value={config.massExponent}
+                onChange={(e) => set({ massExponent: Number(e.target.value) })}
+              />
+              <span className="field-hint">{s.massHint}</span>
+            </label>
+          </section>
+
+          <section>
+            <h2>{s.search}</h2>
+            <Seg
+              label={s.variable}
+              value={config.variable}
+              onChange={(variable) => set({ variable })}
+              options={[
+                { value: 'energy', label: s.varEnergy },
+                { value: 'phi1', label: s.varPhi1 },
+              ]}
+            />
+            {config.variable === 'phi1' && <p className="hint">{s.varPhi1Hint}</p>}
+            <Seg
+              label={s.direction}
+              value={config.direction}
+              disabled={config.variable === 'phi1'}
+              onChange={(direction) => set({ direction })}
+              options={[
+                { value: 'increase', label: s.increase },
+                { value: 'decrease', label: s.decrease },
+              ]}
+            />
+            <Seg
+              label={s.precision}
+              value={config.precision}
+              onChange={(precision) => set({ precision })}
+              options={[1, 2, 3].map((p) => ({ value: p, label: String(p) }))}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setOverride(null)
+                setSuperposition([])
+                setPlaying(false)
+              }}
+            >
+              {s.findFunction}
+            </button>
+          </section>
+
+          <section>
+            <h2>{s.potentials}</h2>
+            <label className="field" htmlFor="preset">
+              <span className="field-label">{s.presets}</span>
+              <select id="preset" value="" onChange={(e) => applyPreset(e.target.value)}>
+                <option value="">{s.presetPick}</option>
+                {Object.keys(PRESETS).map((k) => (
+                  <option key={k} value={k}>
+                    {s.presetNames[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <PotentialTable
+              blocks={config.blocks}
+              Lo={config.Lo}
+              Ls={config.Ls}
+              strings={s}
+              onChange={(blocks) => set({ blocks })}
+            />
+            <Check checked={config.periodic} onChange={(periodic) => set({ periodic })}>
+              {s.periodic}
+            </Check>
+            {config.periodic && <p className="hint">{s.periodicHint}</p>}
+          </section>
+        </aside>
+
+        <section className="stage" aria-live="polite">
+          <div className="figure">
+            <Plot
+              ref={plotRef}
+              problem={problem}
+              state={shown}
+              others={others}
+              evolution={evolution}
+              config={config}
+              yMin={yRange.yMin}
+              yMax={yRange.yMax}
+              theme={theme}
+              strings={s}
+            />
+            {config.view === 'diagram' && (
+              <Ladder
+                levels={levels}
+                selected={selectedN}
+                superposition={superposition}
+                yMin={yRange.yMin}
+                yMax={yRange.yMax}
+                onPick={pickLevel}
+                strings={s}
+              />
+            )}
+          </div>
+          <p className="caption">{caption && s.figure(caption)}</p>
+
+          <div className="view-bar">
+            <Seg
+              label={s.view}
+              value={config.view}
+              onChange={(view) => set({ view })}
+              options={[
+                { value: 'diagram', label: s.viewDiagram },
+                { value: 'raw', label: s.viewRaw },
+              ]}
+            />
+            <Seg
+              label={s.drawing}
+              value={config.drawMode}
+              onChange={(drawMode) => set({ drawMode })}
+              options={[
+                { value: 'line', label: s.line },
+                { value: 'points', label: s.points },
+              ]}
+            />
+            <div className="checks">
+              <Check checked={config.showPsi} onChange={(showPsi) => set({ showPsi })}>
+                {s.showPsi}
+              </Check>
+              <Check checked={config.showProb} onChange={(showProb) => set({ showProb })}>
+                {s.showProb}
+              </Check>
+              <Check checked={config.showForbidden} onChange={(showForbidden) => set({ showForbidden })}>
+                {s.showForbidden}
+              </Check>
+              <Check checked={config.showAll} onChange={(showAll) => set({ showAll })}>
+                {s.showAll}
+              </Check>
+            </div>
+            <label className="field field-inline" htmlFor="levels">
+              <span className="field-label">
+                {s.levelCount} <output>{config.levelCount}</output>
+              </span>
+              <input
+                id="levels"
+                type="range"
+                min="4"
+                max="40"
+                value={config.levelCount}
+                onChange={(e) => set({ levelCount: Number(e.target.value) })}
+              />
+            </label>
+          </div>
+
+          <div className="evolution">
+            <h2>{s.evolution}</h2>
+            {superposition.length >= 2 ? (
+              <div className="evo-controls">
+                <button type="button" className="btn btn-primary" onClick={() => setPlaying((p) => !p)}>
+                  {playing ? s.pause : s.play}
+                </button>
+                <span className="evo-set">
+                  ψ<sub>{superposition.join(' + ψ')}</sub>
+                </span>
+                <label className="field field-inline" htmlFor="speed">
+                  <span className="field-label">
+                    {s.speed} <output>{speed}×</output>
+                  </span>
+                  <input
+                    id="speed"
+                    type="range"
+                    min="0.25"
+                    max="4"
+                    step="0.25"
+                    value={speed}
+                    onChange={(e) => setSpeed(Number(e.target.value))}
+                  />
+                </label>
+                <span className="evo-time">
+                  {s.t} = {fmt(time, 4)}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  onClick={() => {
+                    setSuperposition([])
+                    setPlaying(false)
+                    setTime(0)
+                  }}
+                >
+                  {s.close}
+                </button>
+              </div>
+            ) : (
+              <p className="hint">{s.evolutionHint}</p>
+            )}
+          </div>
+
+          {status && <p className={`status status-${status.kind}`}>{status.text}</p>}
+
+          <dl className="readouts">
+            {readouts.map(([k, v, cls]) => (
+              <div key={k} className={cls ? `readout readout-${cls}` : 'readout'}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </main>
+
+      <footer className="colophon">
+        <p>
+          {s.footer}. <a href="https://github.com/bayramkotan/quantum">GitHub</a> ·{' '}
+          <a href="https://bayramkotan.com">Bayram Kotan</a> · v{VERSION}
+        </p>
+        <p className="shortcuts">{s.shortcuts}</p>
+      </footer>
+
+      {phiOpen && shown && <PhiTable problem={problem} state={shown} strings={s} onClose={() => setPhiOpen(false)} />}
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </div>
+  )
+}

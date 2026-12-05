@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+Thumbs.db
+
+# Private working notes: kept locally and on Yandex.Disk only
+HANDOFF.md
+TODO.md
