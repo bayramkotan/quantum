@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.0.3 — 2026-12-28
+
+The solver ships as **qwell** on PyPI, crates.io and npm.
+
+### Packages
+- PyPI (`pip install qwell`): Python port of the solver, the `qwell` command line and a desktop window that shows the web app in a native Qt window (PySide6 + Qt WebEngine).
+- crates.io (`cargo install qwell`): Rust port of the solver as a library and the `qwell` command line.
+- npm (`npm install -g qwell`): the web app's own solver as a library, the `qwell` command line and `qwell web`, which serves the bundled web app offline.
+- Portable desktop builds for Windows, Linux and macOS attached to each GitHub Release.
+
+### Command line (same in all three editions)
+- `levels`, `search`, `state`, `fixed`, `presets`, `web`, `version`; Python also has `gui`.
+- `--preset`, `--config` (files saved by the web app), `--energy`, `--lo`, `--ls`, `--mass`, `--block V:X0:XS`, `--periodic`, `--precision`, `--direction`, `--level`, `--count`, `--csv`, `--json`.
+
+### Tests
+- `tests/golden.json`, written by the JavaScript solver, is the reference for the Python and Rust ports; all three agree to the last digit or two.
+- JavaScript (Vitest), Python (pytest) and Rust (cargo test) suites run in the release workflow.
+
+### Release
+- One workflow run per release, started with `gh workflow run release.yml -f version=… -f title=…` and titled `vX.Y.Z: title`: tests, GitHub Pages, desktop builds, GitHub Release, PyPI, npm and crates.io (Trusted Publishing).
+- READMEs in English and Turkish gain install, command-line and library sections.
+
 ## v0.0.2 — 2026-12-05
 
 A rebuild of the solver and the interface. Every control of the VB6 original is kept.

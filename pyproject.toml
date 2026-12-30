@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qwell"
+dynamic = ["version"]
+description = "The one-dimensional Schrödinger equation in an infinite well: eigenstates, potential barriers, tunnelling and energy bands — solver, CLI and desktop app"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Bayram Kotan"}]
+keywords = ["schrodinger", "quantum mechanics", "physics", "eigenvalue", "numerov", "tunnelling", "education", "simulation"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Intended Audience :: Education",
+  "Intended Audience :: Science/Research",
+  "Topic :: Scientific/Engineering :: Physics",
+  "Topic :: Education",
+  "Natural Language :: Turkish",
+  "Natural Language :: English",
+]
+dependencies = ["PySide6>=6.6"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://bayramkotan.github.io/quantum/"
+Source = "https://github.com/bayramkotan/quantum"
+Issues = "https://github.com/bayramkotan/quantum/issues"
+
+[project.scripts]
+qwell = "qwell.cli:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "qwell.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["qwell*"]
+
+[tool.setuptools.package-data]
+qwell = ["web/*", "web/assets/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

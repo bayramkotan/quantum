@@ -2,17 +2,19 @@
 
 # Quantum
 
-**Tek boyutlu Schrödinger denklemi için etkileşimli çözücü:<br>sonsuz kuyular, potansiyel bariyerleri, tünelleme, enerji bantları ve zaman evrimi — tarayıcıda.**
+**Tek boyutlu Schrödinger denklemi için etkileşimli çözücü:<br>sonsuz kuyular, potansiyel bariyerleri, tünelleme, enerji bantları ve zaman evrimi — tarayıcıda, masaüstünde ve komut satırında.**
 
-[![Deploy](https://github.com/bayramkotan/quantum/actions/workflows/deploy.yml/badge.svg)](https://github.com/bayramkotan/quantum/actions/workflows/deploy.yml)
-[![Release](https://img.shields.io/github/v/release/bayramkotan/quantum?color=2b3fcf&label=s%C3%BCr%C3%BCm)](https://github.com/bayramkotan/quantum/releases)
-[![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-15233b.svg)](LICENSE)
-![React 18](https://img.shields.io/badge/React-18-15233b?logo=react&logoColor=white)
-![Vite 5](https://img.shields.io/badge/Vite-5-15233b?logo=vite&logoColor=white)
+`pip install qwell` &nbsp;·&nbsp; `cargo install qwell` &nbsp;·&nbsp; `npm install -g qwell`
 
-[**Uygulamayı aç**](https://bayramkotan.github.io/quantum/) &nbsp;·&nbsp; [English README](README.md) &nbsp;·&nbsp; [Değişiklik günlüğü](CHANGELOG.md)
+[![PyPI](https://img.shields.io/pypi/v/qwell?color=2b3fcf&label=PyPI)](https://pypi.org/project/qwell/)
+[![crates.io](https://img.shields.io/crates/v/qwell?color=2b3fcf&label=crates.io)](https://crates.io/crates/qwell)
+[![npm](https://img.shields.io/npm/v/qwell?color=2b3fcf&label=npm)](https://www.npmjs.com/package/qwell)
+[![Release](https://github.com/bayramkotan/quantum/actions/workflows/release.yml/badge.svg)](https://github.com/bayramkotan/quantum/actions/workflows/release.yml)
+[![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-15233b.svg)](https://github.com/bayramkotan/quantum/blob/main/LICENSE)
 
-<img src="docs/screenshot-paper.png" alt="Quantum: basamak ve bariyer içeren kuyuda n = 14 özdurumu, kendi enerji seviyesinde çizilmiş; sağda seviye merdiveni" width="100%">
+[**Uygulamayı aç**](https://bayramkotan.github.io/quantum/) &nbsp;·&nbsp; [English README](https://github.com/bayramkotan/quantum/blob/main/README.md) &nbsp;·&nbsp; [Değişiklik günlüğü](https://github.com/bayramkotan/quantum/blob/main/CHANGELOG.md)
+
+<img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/screenshot-paper.png" alt="Quantum: basamak ve bariyer içeren kuyuda n = 14 özdurumu, kendi enerji seviyesinde çizilmiş; sağda seviye merdiveni" width="100%">
 
 </div>
 
@@ -29,8 +31,23 @@ Bu sürüm, orijinalin bütün kontrollerini korur — enerji, duvarlar, kütle 
 Hassasiyet*, çizgi ya da nokta çizimi, phi değerleri penceresi, periyodik tekrar, kaydetme ve tablo
 olarak dışa aktarma — ve sayısal çekirdeği hiçbir seviyeyi atlamayacak biçimde yeniden kurar.
 
+Aynı çözücü tek bir adla, **qwell** (quantum well, kuantum kuyusu) adıyla üç pakette dağıtılır. Python ve
+Rust sürümleri, web uygulamasının çalıştırdığı JavaScript çözücünün satır satır karşılığıdır; üçü de
+ortak bir referans sonuç dosyasına karşı test edilir, yani aynı sayıları verirler.
+
+| Paket | Kurulum | Neler gelir |
+|---|---|---|
+| [PyPI](https://pypi.org/project/qwell/) | `pip install qwell` | Masaüstü uygulaması, komut satırı, Python kütüphanesi |
+| [crates.io](https://crates.io/crates/qwell) | `cargo install qwell` | Hızlı komut satırı, Rust kütüphanesi |
+| [npm](https://www.npmjs.com/package/qwell) | `npm install -g qwell` | Komut satırı, çevrimdışı web uygulaması (`qwell web`), JavaScript kütüphanesi |
+| [Web](https://bayramkotan.github.io/quantum/) | kurulum yok | Etkileşimli uygulamanın tamamı |
+| [Releases](https://github.com/bayramkotan/quantum/releases) | indir, aç | Windows, Linux ve macOS için taşınabilir masaüstü uygulaması |
+
 ## İçindekiler
 
+- [Kurulum](#kurulum)
+- [Komut satırı](#komut-satırı)
+- [Kütüphane olarak](#kütüphane-olarak)
 - [Özellikler](#özellikler)
 - [Görüntüler](#görüntüler)
 - [Fizik](#fizik)
@@ -43,6 +60,100 @@ olarak dışa aktarma — ve sayısal çekirdeği hiçbir seviyeyi atlamayacak b
 - [Geliştirme](#geliştirme)
 - [Sürüm yayınlama](#sürüm-yayınlama)
 - [Lisans](#lisans)
+
+## Kurulum
+
+```bash
+pip install qwell          # masaüstü uygulaması + CLI; çalıştır: qwell
+cargo install qwell        # yalnızca CLI, en hızlısı
+npm install -g qwell       # CLI + çevrimdışı web uygulaması; ya da: npx qwell
+```
+
+Komutsuz `qwell`, Python sürümünde masaüstü penceresini açar (web uygulamasıyla aynı arayüz, yerel bir
+pencerede); Rust ve Node sürümlerinde ilk seviyeleri yazdırır. `qwell web`, etkileşimli uygulamayı
+kendi bilgisayarınızda çalıştırıp tarayıcıda açar (Python ve Node).
+
+## Komut satırı
+
+```text
+qwell <komut> [seçenekler]
+
+  levels      ilk enerji seviyeleri
+  search      --energy değerinden yukarı ya da aşağı bulunan özdurum ("Fonksiyonu bul")
+  state       --level numaralı özdurum
+  fixed       ψ'yi sabit --energy değerinde atar, ψ(Ls)'yi bildirir ("Değişen: Phi(1)")
+  presets     hazır örneklerin listesi
+  web         etkileşimli uygulamayı tarayıcıda açar
+  gui         masaüstü penceresini açar (Python)
+  version     sürümü yazdırır
+
+  --preset AD          hazır bir örnekle başlar
+  --config DOSYA       web uygulamasının kaydettiği ayarlar (quantum-config.json)
+  -E, --energy X       enerji E (varsayılan 4)
+  --lo X, --ls X       kuyunun duvarları (varsayılan 0 ve 20)
+  --mass N             kütle üssü, m = 10^N (varsayılan 0)
+  --block V:X0:XS      potansiyel bloğu; birden fazlası için tekrarlayın
+  --periodic           blok desenini kuyu boyunca tekrarlar
+  --precision 1|2|3    ikiye bölme toleransı 1e-6, 1e-9, 1e-12
+  --direction D        increase | decrease
+  --level N            "state" için seviye
+  --count N            "levels" için seviye sayısı (varsayılan 10)
+  --csv DOSYA          her ızgara noktası için x, V, ψ, |ψ|² yazar
+  --json               makinece okunabilir çıktı
+```
+
+```console
+$ qwell search -E 4 --block 2:8:15 --block 5:5:8
+qwell 0.0.3 · Lo = 0, Ls = 20, m = 10^0, 2 blocks
+  level n      14
+  energy E     4.230114413
+  nodes        13
+  <x>          2.919573453
+  Δx           1.721253268
+  <T>          3.641473856
+  <V>          0.5886405574
+  P(V > E)     11.73614109 %
+  ψ max        0.5864927301
+  ψ min        -0.5864926924
+```
+
+Web uygulamasında *Kaydet* ile kaydedilen dosya komut satırında olduğu gibi çalışır:
+`qwell search --config quantum-config.json`. Komut satırındaki seçenekler dosyanın, dosya da
+`--preset`'in önüne geçer.
+
+## Kütüphane olarak
+
+**Python**
+
+```python
+from qwell import make_problem, search_from, spectrum
+
+p = make_problem(0, 20, blocks=[{"v": 2, "x0": 8, "xs": 15}, {"v": 5, "x0": 5, "xs": 8}])
+s = search_from(p, 4, "increase")
+print(s.n, s.E, s.obs.forbidden)      # 14 4.2301144133… 0.1173…
+print(spectrum(p, 5))                 # [(1, 0.1626…), (2, 0.1745…), …]
+```
+
+**Rust**
+
+```rust
+use qwell::{Block, Direction, Problem, Search, search_from};
+
+let p = Problem::new(0.0, 20.0, &[Block::new(2.0, 8.0, 15.0), Block::new(5.0, 5.0, 8.0)], 0.0, false)?;
+if let Search::Found(s) = search_from(&p, 4.0, Direction::Increase, 1e-9) {
+    println!("{} {} {}", s.n.unwrap(), s.energy, s.obs.forbidden);
+}
+```
+
+**JavaScript**
+
+```js
+import { makeProblem, searchFrom, spectrum } from 'qwell'
+
+const p = makeProblem({ Lo: 0, Ls: 20, blocks: [{ v: 2, x0: 8, xs: 15 }, { v: 5, x0: 5, xs: 8 }] })
+const s = searchFrom(p, 4, 'increase', 1e-9)
+console.log(s.n, s.E, s.obs.forbidden)
+```
 
 ## Özellikler
 
@@ -76,8 +187,8 @@ olarak dışa aktarma — ve sayısal çekirdeği hiçbir seviyeyi atlamayacak b
 
 <table>
 <tr>
-<td width="50%"><img src="docs/kronig-penney.png" alt="Kronig–Penney örgüsü: sekiz bariyer, en alt seviyeler sekizli bir bant oluşturur"></td>
-<td width="50%"><img src="docs/double-well-evolution.png" alt="Çift kuyu: en alt üç seviyenin süperpozisyonu zamanla değişiyor"></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/kronig-penney.png" alt="Kronig–Penney örgüsü: sekiz bariyer, en alt seviyeler sekizli bir bant oluşturur"></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/double-well-evolution.png" alt="Çift kuyu: en alt üç seviyenin süperpozisyonu zamanla değişiyor"></td>
 </tr>
 <tr>
 <td><b>Kronig–Penney.</b> Sekiz özdeş bariyer kuyu boyunca tekrarlanır; seviyeler sekizli bantlarda toplanır — katılardaki bant yapısının tek boyutlu kökeni.</td>
@@ -85,7 +196,7 @@ olarak dışa aktarma — ve sayısal çekirdeği hiçbir seviyeyi atlamayacak b
 </tr>
 </table>
 
-<img src="docs/screenshot-board.png" alt="Kara tahta teması, İngilizce arayüz: basamaklı harmonik potansiyel ve on iki seviyenin tamamı" width="100%">
+<img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/screenshot-board.png" alt="Kara tahta teması, İngilizce arayüz: basamaklı harmonik potansiyel ve on iki seviyenin tamamı" width="100%">
 
 <sub>Kara tahta teması, İngilizce arayüz: basamaklı harmonik potansiyel, tüm seviyeler çizili. Seviyeler, kuantum harmonik osilatördeki gibi neredeyse eşit aralıklıdır.</sub>
 
@@ -216,7 +327,7 @@ döşemeyi denetler. Her sürümde, hiçbir şey yayınlanmadan önce çalışı
   ```json
   {
     "format": "quantum-config",
-    "version": "0.0.2",
+    "version": "0.0.3",
     "E": 4, "Lo": 0, "Ls": 20, "massExponent": 0,
     "variable": "energy", "direction": "increase", "precision": 2,
     "periodic": false,
@@ -250,50 +361,47 @@ korur, çekirdeği değiştirir:
 git clone https://github.com/bayramkotan/quantum.git
 cd quantum
 npm ci
-npm run dev      # http://localhost:5173/quantum/
-npm test         # çözücü testleri (Vitest)
-npm run build    # dist/ içinde statik site
+npm run dev                 # web uygulaması: http://localhost:5173/quantum/
+npm test                    # JavaScript çözücü, golden veri ve CLI (Vitest)
+pip install -e ".[dev]" && python -m pytest -q    # Python sürümü
+cargo test                  # Rust sürümü
+npm run golden              # tests/golden.json'ı JavaScript çözücüden yeniden yazar
 ```
 
 ```
 quantum/
-├── index.html
-├── public/favicon.svg
 ├── src/
-│   ├── physics/solver.js        Numerov integratörü, düğüm sayımı, özdurumlar, gözlenebilirler
-│   ├── components/
-│   │   ├── Plot.jsx             canvas şekli: ızgara, taralı potansiyeller, ψ, |ψ|², imleç okuması
-│   │   ├── Ladder.jsx           ortak enerji eksenindeki seviye merdiveni
-│   │   ├── PotentialTable.jsx   düzenlenebilir blok listesi
-│   │   └── PhiTable.jsx         sanallaştırılmış ψ tablosu
-│   ├── lib/io.js                JSON / bağlantı / CSV / depolama yardımcıları
-│   ├── presets.js               varsayılanlar ve hazır örnekler
-│   ├── i18n.js                  Türkçe ve İngilizce metinler
-│   ├── App.jsx
-│   └── styles.css               kâğıt ve kara tahta temaları
-├── tests/solver.test.js
-└── .github/workflows/deploy.yml
-```
-
-Çözücü bağımlılığı olmayan saf JavaScript’tir ve tek başına kullanılabilir:
-
-```js
-import { makeProblem, searchFrom } from './src/physics/solver.js'
-
-const problem = makeProblem({ Lo: 0, Ls: 20, blocks: [{ v: 5, x0: 5, xs: 8 }] })
-const state = searchFrom(problem, 4, 'increase', 1e-9)
-console.log(state.n, state.E, state.obs.forbidden)
+│   ├── physics/solver.js        çözücü: Numerov, düğüm sayımı, özdurumlar, gözlenebilirler
+│   ├── components/              Plot, Ladder, PotentialTable, PhiTable (web uygulaması)
+│   ├── lib/io.js · presets.js · i18n.js · App.jsx · styles.css
+│   └── qwell/                   Python sürümü: solver.py, cli.py, gui.py, server.py, presets.py, config.py
+├── js/                          Node sürümü: qwell.js (kütüphane), commands.js + cli.js (CLI)
+├── rust/                        Rust sürümü: lib.rs (kütüphane + testler), main.rs (CLI)
+├── tests/
+│   ├── golden.json              üç sürümün ortak referans sonuçları
+│   ├── solver.test.js · golden.test.js
+│   └── test_core.py
+├── packaging/                   PyInstaller masaüstü derlemesi
+├── tools/make_golden.mjs
+├── package.json · pyproject.toml · Cargo.toml
+└── .github/workflows/release.yml
 ```
 
 ## Sürüm yayınlama
 
-`vX.Y.Z` etiketi gönderildiğinde `vX.Y.Z: GitHub Pages + Release` başlıklı tek bir iş akışı çalışır:
-`npm ci` ile kurar, testleri çalıştırır, derler, siteyi GitHub Pages’e yayınlar ve derlenmiş siteyi
-`quantum-vX.Y.Z-site.zip` olarak ekleyen bir GitHub Release oluşturur. İş akışı, Actions sekmesinden bir
-sürüm numarası girilerek elle de çalıştırılabilir.
+Bir sürüm, etiket gönderildikten sonra başlatılan ve `vX.Y.Z: kısa başlık` adını taşıyan tek bir iş
+akışı koşusudur:
 
-*Settings → Pages* altında **Source: GitHub Actions** seçili olmalıdır.
+```bash
+gh workflow run release.yml -f version=vX.Y.Z -f title="kısa başlık"
+```
+
+Koşu, `src/qwell/__init__.py`, `package.json` ve `Cargo.toml` dosyalarındaki sürümün aynı olduğunu
+denetler; JavaScript, Python ve Rust testlerini çalıştırır; web uygulamasını derleyip GitHub Pages'e
+yayınlar; Windows, Linux ve macOS için taşınabilir masaüstü uygulamalarını derler; GitHub Release'i
+oluşturur ve Trusted Publishing ile PyPI, npm ve crates.io'ya yayınlar. Bir registry'de zaten bulunan
+sürüm atlanır; derlenemeyen bir masaüstü platformu sürümü düşürmez, sürümün dışında bırakılır.
 
 ## Lisans
 
-[MIT](LICENSE) © 2009, 2026 Bayram Kotan — [bayramkotan.com](https://bayramkotan.com)
+[MIT](https://github.com/bayramkotan/quantum/blob/main/LICENSE) © 2009, 2026 Bayram Kotan — [bayramkotan.com](https://bayramkotan.com)

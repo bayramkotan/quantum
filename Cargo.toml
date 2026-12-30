@@ -1,0 +1,25 @@
+[package]
+name = "qwell"
+version = "0.0.3"
+edition = "2021"
+rust-version = "1.70"
+description = "The one-dimensional Schrödinger equation in an infinite well: eigenstates, potential barriers, tunnelling and energy bands (solver and CLI)"
+license = "MIT"
+authors = ["Bayram Kotan"]
+repository = "https://github.com/bayramkotan/quantum"
+homepage = "https://bayramkotan.github.io/quantum/"
+readme = "README.md"
+keywords = ["schrodinger", "quantum", "physics", "numerov", "education"]
+categories = ["science", "simulation", "command-line-utilities"]
+include = ["/Cargo.toml", "/Cargo.lock", "/README.md", "/LICENSE", "/rust/lib.rs", "/rust/main.rs", "/tests/golden.json"]
+
+[lib]
+name = "qwell"
+path = "rust/lib.rs"
+
+[[bin]]
+name = "qwell"
+path = "rust/main.rs"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }

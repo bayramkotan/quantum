@@ -2,17 +2,19 @@
 
 # Quantum
 
-**An interactive solver for the one-dimensional Schrödinger equation:<br>infinite wells, potential barriers, tunnelling, energy bands and time evolution — in the browser.**
+**An interactive solver for the one-dimensional Schrödinger equation:<br>infinite wells, potential barriers, tunnelling, energy bands and time evolution — in the browser, on the desktop and on the command line.**
 
-[![Deploy](https://github.com/bayramkotan/quantum/actions/workflows/deploy.yml/badge.svg)](https://github.com/bayramkotan/quantum/actions/workflows/deploy.yml)
-[![Release](https://img.shields.io/github/v/release/bayramkotan/quantum?color=2b3fcf&label=release)](https://github.com/bayramkotan/quantum/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-15233b.svg)](LICENSE)
-![React 18](https://img.shields.io/badge/React-18-15233b?logo=react&logoColor=white)
-![Vite 5](https://img.shields.io/badge/Vite-5-15233b?logo=vite&logoColor=white)
+`pip install qwell` &nbsp;·&nbsp; `cargo install qwell` &nbsp;·&nbsp; `npm install -g qwell`
 
-[**Open the live app**](https://bayramkotan.github.io/quantum/) &nbsp;·&nbsp; [Türkçe README](README.tr.md) &nbsp;·&nbsp; [Changelog](CHANGELOG.md)
+[![PyPI](https://img.shields.io/pypi/v/qwell?color=2b3fcf&label=PyPI)](https://pypi.org/project/qwell/)
+[![crates.io](https://img.shields.io/crates/v/qwell?color=2b3fcf&label=crates.io)](https://crates.io/crates/qwell)
+[![npm](https://img.shields.io/npm/v/qwell?color=2b3fcf&label=npm)](https://www.npmjs.com/package/qwell)
+[![Release](https://github.com/bayramkotan/quantum/actions/workflows/release.yml/badge.svg)](https://github.com/bayramkotan/quantum/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-15233b.svg)](https://github.com/bayramkotan/quantum/blob/main/LICENSE)
 
-<img src="docs/screenshot-paper.png" alt="Quantum: the n = 14 eigenstate of a well with a step and a barrier, drawn on its energy level, with the level ladder on the right" width="100%">
+[**Open the live app**](https://bayramkotan.github.io/quantum/) &nbsp;·&nbsp; [Türkçe README](https://github.com/bayramkotan/quantum/blob/main/README.tr.md) &nbsp;·&nbsp; [Changelog](https://github.com/bayramkotan/quantum/blob/main/CHANGELOG.md)
+
+<img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/screenshot-paper.png" alt="Quantum: the n = 14 eigenstate of a well with a step and a barrier, drawn on its energy level, with the level ladder on the right" width="100%">
 
 </div>
 
@@ -28,8 +30,23 @@ It is the web edition of a program written in **Visual Basic 6 at Istanbul Unive
 line or point drawing, the phi value viewer, periodic repetition, saving and spreadsheet export — and
 rebuilds the numerics so that no level is ever skipped.
 
+The same solver ships in three packages under one name, **qwell** (quantum well). The Python and
+Rust editions are line-by-line ports of the JavaScript solver the web app runs, and all three are tested
+against one shared file of reference results, so they print the same numbers.
+
+| Package | Install | What you get |
+|---|---|---|
+| [PyPI](https://pypi.org/project/qwell/) | `pip install qwell` | Desktop app, command line, Python library |
+| [crates.io](https://crates.io/crates/qwell) | `cargo install qwell` | Fast command line, Rust library |
+| [npm](https://www.npmjs.com/package/qwell) | `npm install -g qwell` | Command line, the web app offline (`qwell web`), JavaScript library |
+| [Web](https://bayramkotan.github.io/quantum/) | nothing to install | The full interactive app |
+| [Releases](https://github.com/bayramkotan/quantum/releases) | download and unzip | Portable desktop app for Windows, Linux and macOS |
+
 ## Contents
 
+- [Install](#install)
+- [Command line](#command-line)
+- [As a library](#as-a-library)
 - [Features](#features)
 - [Gallery](#gallery)
 - [The physics](#the-physics)
@@ -42,6 +59,107 @@ rebuilds the numerics so that no level is ever skipped.
 - [Development](#development)
 - [Releasing](#releasing)
 - [License](#license)
+
+## Install
+
+```bash
+pip install qwell          # desktop app + CLI; run: qwell
+cargo install qwell        # CLI only, the fastest
+npm install -g qwell       # CLI + the web app offline; or: npx qwell
+```
+
+`qwell` with no command opens the desktop window in the Python edition (the same interface as the web
+app, in a native window) and prints the first levels in the Rust and Node editions. `qwell web` serves
+the interactive app on your machine and opens it in the browser (Python and Node).
+
+## Command line
+
+```text
+qwell <command> [options]
+
+  levels      the first energy levels
+  search      eigenstate found from --energy, upward or downward ("Find the function")
+  state       eigenstate number --level
+  fixed       shoot ψ at a fixed --energy and report ψ(Ls) ("Vary: Phi(1)")
+  presets     list the built-in examples
+  web         open the interactive app in the browser
+  gui         open the desktop window (Python)
+  version     print the version
+
+  --preset NAME        start from a built-in example
+  --config FILE        settings saved by the web app (quantum-config.json)
+  -E, --energy X       energy E (default 4)
+  --lo X, --ls X       walls of the well (default 0 and 20)
+  --mass N             mass exponent, m = 10^N (default 0)
+  --block V:X0:XS      potential block; repeat for several
+  --periodic           repeat the block pattern across the well
+  --precision 1|2|3    bisection tolerance 1e-6, 1e-9, 1e-12
+  --direction D        increase | decrease
+  --level N            level for "state"
+  --count N            number of levels for "levels" (default 10)
+  --csv FILE           write x, V, ψ, |ψ|² for every grid point
+  --json               machine-readable output
+```
+
+```console
+$ qwell search -E 4 --block 2:8:15 --block 5:5:8
+qwell 0.0.3 · Lo = 0, Ls = 20, m = 10^0, 2 blocks
+  level n      14
+  energy E     4.230114413
+  nodes        13
+  <x>          2.919573453
+  Δx           1.721253268
+  <T>          3.641473856
+  <V>          0.5886405574
+  P(V > E)     11.73614109 %
+  ψ max        0.5864927301
+  ψ min        -0.5864926924
+
+$ qwell levels --preset empty --count 3
+qwell 0.0.3 · Lo = 0, Ls = 20, m = 10^0, 0 blocks
+    n  E                 analytic
+    1  0.01233700525     0.0123370055
+    2  0.04934802217     0.04934802201
+    3  0.1110330496      0.1110330495
+```
+
+A file saved with *Save* in the web app runs unchanged on the command line:
+`qwell search --config quantum-config.json`. Options given on the command line override the file,
+and the file overrides `--preset`.
+
+## As a library
+
+**Python**
+
+```python
+from qwell import make_problem, search_from, spectrum
+
+p = make_problem(0, 20, blocks=[{"v": 2, "x0": 8, "xs": 15}, {"v": 5, "x0": 5, "xs": 8}])
+s = search_from(p, 4, "increase")
+print(s.n, s.E, s.obs.forbidden)      # 14 4.2301144133… 0.1173…
+print(spectrum(p, 5))                 # [(1, 0.1626…), (2, 0.1745…), …]
+```
+
+**Rust**
+
+```rust
+use qwell::{Block, Direction, Problem, Search, search_from};
+
+let p = Problem::new(0.0, 20.0, &[Block::new(2.0, 8.0, 15.0), Block::new(5.0, 5.0, 8.0)], 0.0, false)?;
+if let Search::Found(s) = search_from(&p, 4.0, Direction::Increase, 1e-9) {
+    println!("{} {} {}", s.n.unwrap(), s.energy, s.obs.forbidden);
+}
+```
+
+**JavaScript**
+
+```js
+import { makeProblem, searchFrom, spectrum } from 'qwell'
+
+const p = makeProblem({ Lo: 0, Ls: 20, blocks: [{ v: 2, x0: 8, xs: 15 }, { v: 5, x0: 5, xs: 8 }] })
+const s = searchFrom(p, 4, 'increase', 1e-9)
+console.log(s.n, s.E, s.obs.forbidden)
+```
 
 ## Features
 
@@ -75,8 +193,8 @@ rebuilds the numerics so that no level is ever skipped.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/kronig-penney.png" alt="Kronig–Penney lattice: eight barriers, the lowest levels gather into a band of eight"></td>
-<td width="50%"><img src="docs/double-well-evolution.png" alt="Double well: a superposition of the three lowest levels evolving in time"></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/kronig-penney.png" alt="Kronig–Penney lattice: eight barriers, the lowest levels gather into a band of eight"></td>
+<td width="50%"><img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/double-well-evolution.png" alt="Double well: a superposition of the three lowest levels evolving in time"></td>
 </tr>
 <tr>
 <td><b>Kronig–Penney.</b> Eight identical barriers repeat across the well; the levels collect into bands of eight, the one-dimensional origin of band structure in solids.</td>
@@ -84,7 +202,7 @@ rebuilds the numerics so that no level is ever skipped.
 </tr>
 </table>
 
-<img src="docs/screenshot-board.png" alt="Blackboard theme, English interface: a stepped harmonic potential with all twelve levels drawn" width="100%">
+<img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/screenshot-board.png" alt="Blackboard theme, English interface: a stepped harmonic potential with all twelve levels drawn" width="100%">
 
 <sub>Blackboard theme, English interface: a stepped harmonic potential with every level drawn. The levels are almost evenly spaced, as for the quantum harmonic oscillator.</sub>
 
@@ -218,7 +336,7 @@ tiling. They run on every release before anything is published.
   ```json
   {
     "format": "quantum-config",
-    "version": "0.0.2",
+    "version": "0.0.3",
     "E": 4, "Lo": 0, "Ls": 20, "massExponent": 0,
     "variable": "energy", "direction": "increase", "precision": 2,
     "periodic": false,
@@ -251,50 +369,46 @@ solution should decay. The web version keeps the same inputs and words on the sc
 git clone https://github.com/bayramkotan/quantum.git
 cd quantum
 npm ci
-npm run dev      # http://localhost:5173/quantum/
-npm test         # solver tests (Vitest)
-npm run build    # static site in dist/
+npm run dev                 # web app: http://localhost:5173/quantum/
+npm test                    # JavaScript solver, golden data and CLI (Vitest)
+pip install -e ".[dev]" && python -m pytest -q    # Python edition
+cargo test                  # Rust edition
+npm run golden              # rewrite tests/golden.json from the JavaScript solver
 ```
 
 ```
 quantum/
-├── index.html
-├── public/favicon.svg
 ├── src/
-│   ├── physics/solver.js        Numerov integrator, node counting, eigenstates, observables
-│   ├── components/
-│   │   ├── Plot.jsx             canvas figure: grid, hatched potentials, ψ, |ψ|², hover read-out
-│   │   ├── Ladder.jsx           energy-level ladder on the shared energy axis
-│   │   ├── PotentialTable.jsx   editable block list
-│   │   └── PhiTable.jsx         virtualised ψ value table
-│   ├── lib/io.js                JSON / link / CSV / storage helpers
-│   ├── presets.js               defaults and built-in examples
-│   ├── i18n.js                  Turkish and English text
-│   ├── App.jsx
-│   └── styles.css               paper and blackboard themes
-├── tests/solver.test.js
-└── .github/workflows/deploy.yml
-```
-
-The solver is plain JavaScript with no dependencies and can be imported on its own:
-
-```js
-import { makeProblem, searchFrom } from './src/physics/solver.js'
-
-const problem = makeProblem({ Lo: 0, Ls: 20, blocks: [{ v: 5, x0: 5, xs: 8 }] })
-const state = searchFrom(problem, 4, 'increase', 1e-9)
-console.log(state.n, state.E, state.obs.forbidden)
+│   ├── physics/solver.js        the solver: Numerov, node counting, eigenstates, observables
+│   ├── components/              Plot, Ladder, PotentialTable, PhiTable (the web app)
+│   ├── lib/io.js · presets.js · i18n.js · App.jsx · styles.css
+│   └── qwell/                   Python edition: solver.py, cli.py, gui.py, server.py, presets.py, config.py
+├── js/                          Node edition: qwell.js (library), commands.js + cli.js (CLI)
+├── rust/                        Rust edition: lib.rs (library + tests), main.rs (CLI)
+├── tests/
+│   ├── golden.json              reference results shared by all three editions
+│   ├── solver.test.js · golden.test.js
+│   └── test_core.py
+├── packaging/                   PyInstaller desktop build
+├── tools/make_golden.mjs
+├── package.json · pyproject.toml · Cargo.toml
+└── .github/workflows/release.yml
 ```
 
 ## Releasing
 
-Pushing a tag `vX.Y.Z` starts one workflow run titled `vX.Y.Z: GitHub Pages + Release`. It installs
-with `npm ci`, runs the tests, builds, publishes the site to GitHub Pages and creates a GitHub Release
-with the built site attached as `quantum-vX.Y.Z-site.zip`. The workflow can also be run by hand from the
-Actions tab with a version number.
+A release is one workflow run, titled `vX.Y.Z: short title`, started after the tag is pushed:
 
-GitHub Pages must be set to **Source: GitHub Actions** under *Settings → Pages*.
+```bash
+gh workflow run release.yml -f version=vX.Y.Z -f title="short title"
+```
+
+It checks that `src/qwell/__init__.py`, `package.json` and `Cargo.toml` carry the same version, runs
+the JavaScript, Python and Rust tests, builds the web app, publishes it to GitHub Pages, builds the
+portable desktop apps for Windows, Linux and macOS, creates the GitHub Release and publishes to PyPI,
+npm and crates.io through Trusted Publishing. A version already on a registry is skipped, and a desktop
+platform that does not build is left out of the release instead of failing it.
 
 ## License
 
-[MIT](LICENSE) © 2009, 2026 Bayram Kotan — [bayramkotan.com](https://bayramkotan.com)
+[MIT](https://github.com/bayramkotan/quantum/blob/main/LICENSE) © 2009, 2026 Bayram Kotan — [bayramkotan.com](https://bayramkotan.com)

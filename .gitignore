@@ -7,3 +7,10 @@ Thumbs.db
 # Private working notes: kept locally and on Yandex.Disk only
 HANDOFF.md
 TODO.md
+web/
+src/qwell/web/
+target/
+__pycache__/
+*.egg-info/
+build/
+.pytest_cache/

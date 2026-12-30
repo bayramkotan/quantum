@@ -1,29 +1,64 @@
 {
-  "name": "quantum",
-  "private": true,
-  "version": "0.0.2",
-  "description": "Interactive 1-D Schrödinger equation solver: infinite well, potential barriers, tunnelling, energy spectrum and time evolution. A web revival of a 2009 VB6 program.",
+  "name": "qwell",
+  "version": "0.0.3",
+  "description": "The one-dimensional Schrödinger equation in an infinite well: eigenstates, potential barriers, tunnelling and energy bands — solver, CLI and the interactive web app",
   "author": "Bayram Kotan (https://bayramkotan.com)",
   "license": "MIT",
   "homepage": "https://bayramkotan.github.io/quantum/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/bayramkotan/quantum.git"
+    "url": "git+https://github.com/bayramkotan/quantum.git"
   },
+  "bugs": {
+    "url": "https://github.com/bayramkotan/quantum/issues"
+  },
+  "keywords": [
+    "schrodinger",
+    "quantum-mechanics",
+    "physics",
+    "eigenvalue",
+    "numerov",
+    "tunnelling",
+    "education",
+    "simulation"
+  ],
   "type": "module",
+  "main": "js/qwell.js",
+  "exports": {
+    ".": "./js/qwell.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "qwell": "js/cli.js"
+  },
+  "files": [
+    "js/qwell.js",
+    "js/cli.js",
+    "js/commands.js",
+    "src/physics/solver.js",
+    "src/presets.js",
+    "src/lib/io.js",
+    "web/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:embed": "vite build --base ./ --outDir web --emptyOutDir",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "golden": "node tools/make_golden.mjs",
+    "prepack": "npm run build:embed"
   },
-  "dependencies": {
+  "devDependencies": {
     "@fontsource-variable/public-sans": "^5.1.1",
     "@fontsource/stix-two-text": "^5.1.1",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
-  },
-  "devDependencies": {
+    "react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "vite": "^5.4.11",
     "vitest": "^2.1.8"
