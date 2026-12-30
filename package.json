@@ -1,5 +1,5 @@
 {
-  "name": "qwell",
+  "name": "@bayramkotan/qwell",
   "version": "0.0.3",
   "description": "The one-dimensional Schrödinger equation in an infinite well: eigenstates, potential barriers, tunnelling and energy bands — solver, CLI and the interactive web app",
   "author": "Bayram Kotan (https://bayramkotan.com)",

@@ -4,11 +4,11 @@
 
 **Tek boyutlu Schrödinger denklemi için etkileşimli çözücü:<br>sonsuz kuyular, potansiyel bariyerleri, tünelleme, enerji bantları ve zaman evrimi — tarayıcıda, masaüstünde ve komut satırında.**
 
-`pip install qwell` &nbsp;·&nbsp; `cargo install qwell` &nbsp;·&nbsp; `npm install -g qwell`
+`pip install qwell` &nbsp;·&nbsp; `cargo install qwell` &nbsp;·&nbsp; `npm install -g @bayramkotan/qwell`
 
 [![PyPI](https://img.shields.io/pypi/v/qwell?color=2b3fcf&label=PyPI)](https://pypi.org/project/qwell/)
 [![crates.io](https://img.shields.io/crates/v/qwell?color=2b3fcf&label=crates.io)](https://crates.io/crates/qwell)
-[![npm](https://img.shields.io/npm/v/qwell?color=2b3fcf&label=npm)](https://www.npmjs.com/package/qwell)
+[![npm](https://img.shields.io/npm/v/@bayramkotan/qwell?color=2b3fcf&label=npm)](https://www.npmjs.com/package/@bayramkotan/qwell)
 [![Release](https://github.com/bayramkotan/quantum/actions/workflows/release.yml/badge.svg)](https://github.com/bayramkotan/quantum/actions/workflows/release.yml)
 [![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-15233b.svg)](https://github.com/bayramkotan/quantum/blob/main/LICENSE)
 
@@ -31,7 +31,7 @@ Bu sürüm, orijinalin bütün kontrollerini korur — enerji, duvarlar, kütle 
 Hassasiyet*, çizgi ya da nokta çizimi, phi değerleri penceresi, periyodik tekrar, kaydetme ve tablo
 olarak dışa aktarma — ve sayısal çekirdeği hiçbir seviyeyi atlamayacak biçimde yeniden kurar.
 
-Aynı çözücü tek bir adla, **qwell** (quantum well, kuantum kuyusu) adıyla üç pakette dağıtılır. Python ve
+Aynı çözücü **qwell** (quantum well, kuantum kuyusu) adıyla üç pakette dağıtılır: PyPI ve crates.io'da `qwell`, npm'de `@bayramkotan/qwell` (npm, yalın adı `quill`'e fazla benzediği için kabul etmiyor). Komut her yerde `qwell`. Python ve
 Rust sürümleri, web uygulamasının çalıştırdığı JavaScript çözücünün satır satır karşılığıdır; üçü de
 ortak bir referans sonuç dosyasına karşı test edilir, yani aynı sayıları verirler.
 
@@ -39,7 +39,7 @@ ortak bir referans sonuç dosyasına karşı test edilir, yani aynı sayıları 
 |---|---|---|
 | [PyPI](https://pypi.org/project/qwell/) | `pip install qwell` | Masaüstü uygulaması, komut satırı, Python kütüphanesi |
 | [crates.io](https://crates.io/crates/qwell) | `cargo install qwell` | Hızlı komut satırı, Rust kütüphanesi |
-| [npm](https://www.npmjs.com/package/qwell) | `npm install -g qwell` | Komut satırı, çevrimdışı web uygulaması (`qwell web`), JavaScript kütüphanesi |
+| [npm](https://www.npmjs.com/package/@bayramkotan/qwell) | `npm install -g @bayramkotan/qwell` | Komut satırı, çevrimdışı web uygulaması (`qwell web`), JavaScript kütüphanesi |
 | [Web](https://bayramkotan.github.io/quantum/) | kurulum yok | Etkileşimli uygulamanın tamamı |
 | [Releases](https://github.com/bayramkotan/quantum/releases) | indir, aç | Windows, Linux ve macOS için taşınabilir masaüstü uygulaması |
 
@@ -66,7 +66,7 @@ ortak bir referans sonuç dosyasına karşı test edilir, yani aynı sayıları 
 ```bash
 pip install qwell          # masaüstü uygulaması + CLI; çalıştır: qwell
 cargo install qwell        # yalnızca CLI, en hızlısı
-npm install -g qwell       # CLI + çevrimdışı web uygulaması; ya da: npx qwell
+npm install -g @bayramkotan/qwell   # CLI + çevrimdışı web uygulaması; ya da: npx @bayramkotan/qwell
 ```
 
 Komutsuz `qwell`, Python sürümünde masaüstü penceresini açar (web uygulamasıyla aynı arayüz, yerel bir
@@ -148,7 +148,7 @@ if let Search::Found(s) = search_from(&p, 4.0, Direction::Increase, 1e-9) {
 **JavaScript**
 
 ```js
-import { makeProblem, searchFrom, spectrum } from 'qwell'
+import { makeProblem, searchFrom, spectrum } from '@bayramkotan/qwell'
 
 const p = makeProblem({ Lo: 0, Ls: 20, blocks: [{ v: 2, x0: 8, xs: 15 }, { v: 5, x0: 5, xs: 8 }] })
 const s = searchFrom(p, 4, 'increase', 1e-9)

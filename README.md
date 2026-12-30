@@ -4,11 +4,11 @@
 
 **An interactive solver for the one-dimensional Schrödinger equation:<br>infinite wells, potential barriers, tunnelling, energy bands and time evolution — in the browser, on the desktop and on the command line.**
 
-`pip install qwell` &nbsp;·&nbsp; `cargo install qwell` &nbsp;·&nbsp; `npm install -g qwell`
+`pip install qwell` &nbsp;·&nbsp; `cargo install qwell` &nbsp;·&nbsp; `npm install -g @bayramkotan/qwell`
 
 [![PyPI](https://img.shields.io/pypi/v/qwell?color=2b3fcf&label=PyPI)](https://pypi.org/project/qwell/)
 [![crates.io](https://img.shields.io/crates/v/qwell?color=2b3fcf&label=crates.io)](https://crates.io/crates/qwell)
-[![npm](https://img.shields.io/npm/v/qwell?color=2b3fcf&label=npm)](https://www.npmjs.com/package/qwell)
+[![npm](https://img.shields.io/npm/v/@bayramkotan/qwell?color=2b3fcf&label=npm)](https://www.npmjs.com/package/@bayramkotan/qwell)
 [![Release](https://github.com/bayramkotan/quantum/actions/workflows/release.yml/badge.svg)](https://github.com/bayramkotan/quantum/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-15233b.svg)](https://github.com/bayramkotan/quantum/blob/main/LICENSE)
 
@@ -30,7 +30,7 @@ It is the web edition of a program written in **Visual Basic 6 at Istanbul Unive
 line or point drawing, the phi value viewer, periodic repetition, saving and spreadsheet export — and
 rebuilds the numerics so that no level is ever skipped.
 
-The same solver ships in three packages under one name, **qwell** (quantum well). The Python and
+The same solver ships in three packages as **qwell** (quantum well): `qwell` on PyPI and crates.io, `@bayramkotan/qwell` on npm (npm refuses the bare name as too close to `quill`). The command is `qwell` everywhere. The Python and
 Rust editions are line-by-line ports of the JavaScript solver the web app runs, and all three are tested
 against one shared file of reference results, so they print the same numbers.
 
@@ -38,7 +38,7 @@ against one shared file of reference results, so they print the same numbers.
 |---|---|---|
 | [PyPI](https://pypi.org/project/qwell/) | `pip install qwell` | Desktop app, command line, Python library |
 | [crates.io](https://crates.io/crates/qwell) | `cargo install qwell` | Fast command line, Rust library |
-| [npm](https://www.npmjs.com/package/qwell) | `npm install -g qwell` | Command line, the web app offline (`qwell web`), JavaScript library |
+| [npm](https://www.npmjs.com/package/@bayramkotan/qwell) | `npm install -g @bayramkotan/qwell` | Command line, the web app offline (`qwell web`), JavaScript library |
 | [Web](https://bayramkotan.github.io/quantum/) | nothing to install | The full interactive app |
 | [Releases](https://github.com/bayramkotan/quantum/releases) | download and unzip | Portable desktop app for Windows, Linux and macOS |
 
@@ -65,7 +65,7 @@ against one shared file of reference results, so they print the same numbers.
 ```bash
 pip install qwell          # desktop app + CLI; run: qwell
 cargo install qwell        # CLI only, the fastest
-npm install -g qwell       # CLI + the web app offline; or: npx qwell
+npm install -g @bayramkotan/qwell   # CLI + the web app offline; or: npx @bayramkotan/qwell
 ```
 
 `qwell` with no command opens the desktop window in the Python edition (the same interface as the web
@@ -154,7 +154,7 @@ if let Search::Found(s) = search_from(&p, 4.0, Direction::Increase, 1e-9) {
 **JavaScript**
 
 ```js
-import { makeProblem, searchFrom, spectrum } from 'qwell'
+import { makeProblem, searchFrom, spectrum } from '@bayramkotan/qwell'
 
 const p = makeProblem({ Lo: 0, Ls: 20, blocks: [{ v: 2, x0: 8, xs: 15 }, { v: 5, x0: 5, xs: 8 }] })
 const s = searchFrom(p, 4, 'increase', 1e-9)

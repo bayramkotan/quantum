@@ -2,12 +2,12 @@
 
 ## v0.0.3 — 2026-12-28
 
-The solver ships as **qwell** on PyPI, crates.io and npm.
+The solver ships as **qwell** on PyPI and crates.io and as **@bayramkotan/qwell** on npm (npm refuses the bare name as too close to `quill`); the command is `qwell` everywhere.
 
 ### Packages
 - PyPI (`pip install qwell`): Python port of the solver, the `qwell` command line and a desktop window that shows the web app in a native Qt window (PySide6 + Qt WebEngine).
 - crates.io (`cargo install qwell`): Rust port of the solver as a library and the `qwell` command line.
-- npm (`npm install -g qwell`): the web app's own solver as a library, the `qwell` command line and `qwell web`, which serves the bundled web app offline.
+- npm (`npm install -g @bayramkotan/qwell`): the web app's own solver as a library, the `qwell` command line and `qwell web`, which serves the bundled web app offline.
 - Portable desktop builds for Windows, Linux and macOS attached to each GitHub Release.
 
 ### Command line (same in all three editions)

@@ -143,7 +143,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           awk -v v="## ${VERSION}" 'index($0, v) == 1 { on = 1; next } on && /^## v/ { exit } on { print }' CHANGELOG.md > notes.md
-          printf '\n**Live:** https://bayramkotan.github.io/quantum/\n\n**Install:** `pip install qwell` · `cargo install qwell` · `npm install -g qwell`\n' >> notes.md
+          printf '\n**Live:** https://bayramkotan.github.io/quantum/\n\n**Install:** `pip install qwell` · `cargo install qwell` · `npm install -g @bayramkotan/qwell`\n' >> notes.md
           ls -la out
           if gh release view "$VERSION" >/dev/null 2>&1; then
             gh release upload "$VERSION" out/* --clobber
@@ -194,8 +194,8 @@ jobs:
       - name: Publish (Trusted Publishing; skipped if already on npm)
         run: |
           V="${VERSION#v}"
-          if npm view "qwell@$V" version 2>/dev/null | grep -qx "$V"; then
-            echo "qwell $V is already on npm"
+          if npm view "@bayramkotan/qwell@$V" version 2>/dev/null | grep -qx "$V"; then
+            echo "@bayramkotan/qwell $V is already on npm"
           else
             npm install -g npm@latest
             npm ci

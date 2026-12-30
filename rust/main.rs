@@ -1,5 +1,5 @@
 //! qwell command line (Rust edition) — the same commands and options as the
-//! Python (`pip install qwell`) and Node (`npm install -g qwell`) editions.
+//! Python (`pip install qwell`) and Node (`npm install -g @bayramkotan/qwell`) editions.
 
 use qwell::{
     analytic_level, eigenstate, fixed_energy, precision, search_from, spectrum, Block, Direction, Problem, Search,
@@ -485,7 +485,7 @@ fn run(argv: &[String]) -> Result<u8, (u8, String)> {
         }
         "web" => {
             println!("The interactive web app: https://bayramkotan.github.io/quantum/");
-            println!("Run it locally with `npx qwell web` or `pip install qwell && qwell web`.");
+            println!("Run it locally with `npx @bayramkotan/qwell web` or `pip install qwell && qwell web`.");
             return Ok(0);
         }
         "levels" | "search" | "state" | "fixed" => {}
