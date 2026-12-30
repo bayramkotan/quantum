@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { eigenstate, fixedEnergy, makeProblem, searchFrom, spectrum } from '../js/qwell.js'
 import { PRESETS } from '../src/presets.js'
-import { buildConfig, main, parseArgs } from '../js/commands.js'
+import { buildConfig, completionScript, execute, parseArgs } from '../js/commands.js'
 
 const golden = JSON.parse(readFileSync(new URL('./golden.json', import.meta.url), 'utf8'))
 const problemOf = (c) => makeProblem({ Lo: c.Lo, Ls: c.Ls, blocks: c.blocks, massExponent: c.massExponent, periodic: c.periodic })
@@ -33,21 +33,54 @@ describe('command line', () => {
   })
 
   it('rejects bad input with exit code 2', () => {
-    const err = console.error
-    console.error = () => {}
-    expect(main(['--block', '1:2'])).toBe(2)
-    expect(main(['levels', '--lo', '5', '--ls', '1'])).toBe(2)
-    expect(main(['nonsense'])).toBe(2)
-    console.error = err
+    expect(execute(['--block', '1:2']).code).toBe(2)
+    expect(execute(['levels', '--lo', '5', '--ls', '1']).code).toBe(2)
+    expect(execute(['nonsense']).code).toBe(2)
+    expect(execute(['bands']).code).toBe(1)
   })
 
   it('prints levels as JSON', () => {
-    const lines = []
-    const log = console.log
-    console.log = (s) => lines.push(s)
-    expect(main(['levels', '--preset', 'empty', '--count', '3', '--json'])).toBe(0)
-    console.log = log
-    const out = JSON.parse(lines.join('\n'))
-    expect(out.levels.map((l) => l.n)).toEqual([1, 2, 3])
+    const r = execute(['levels', '--preset', 'empty', '--count', '3', '--json'])
+    expect(r.code).toBe(0)
+    expect(JSON.parse(r.lines.join('\n')).levels.map((l) => l.n)).toEqual([1, 2, 3])
+  })
+
+  it('has every command of the help list', () => {
+    for (const cmd of ['plot', 'potential', 'table', 'bands', 'tunnel', 'analytic', 'evolve', 'export', 'config', 'share', 'presets', 'completion', 'info']) {
+      expect(execute(['help', cmd]).code).toBe(0)
+    }
+    expect(execute(['-v']).lines).toEqual(execute(['version']).lines)
+  })
+
+  it('draws a plot of the requested size', () => {
+    const r = execute(['plot', '1', '--preset', 'empty', '--width', '40', '--height', '9'])
+    const rows = r.lines.filter((l) => l.startsWith('|'))
+    expect(rows).toHaveLength(9)
+    expect(rows.every((l) => l.length === 42)).toBe(true)
+  })
+
+  it('finds eight-level bands in the Kronig–Penney example', () => {
+    const out = JSON.parse(execute(['bands', '--preset', 'kronig', '--json']).lines.join('\n'))
+    expect(out.cells).toBe(8)
+    expect(out.bands[0].to).toBe(8)
+    expect(out.bands[0].gap).toBeGreaterThan(out.bands[0].width)
+  })
+
+  it('evolves a double-well superposition from one side to the other', () => {
+    const out = JSON.parse(execute(['evolve', '1,2', '--preset', 'doubleWell', '--frames', '2', '--json']).lines.join('\n'))
+    expect(out.frames[0].left).toBeGreaterThan(0.99)
+    expect(out.frames[1].left).toBeLessThan(0.01)
+  })
+
+  it('share links decode back to the settings', () => {
+    const url = execute(['share', '--preset', 'kronig']).lines[0]
+    const cfg = JSON.parse(Buffer.from(url.split('#s=')[1], 'base64').toString('utf8'))
+    expect(cfg.periodic).toBe(true)
+    expect(cfg.blocks).toHaveLength(2)
+  })
+
+  it('writes completion scripts for four shells', () => {
+    for (const sh of ['bash', 'zsh', 'fish', 'powershell']) expect(completionScript(sh)).toContain('qw')
+    expect(completionScript('tcsh')).toBeNull()
   })
 })

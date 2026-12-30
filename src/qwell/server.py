@@ -41,13 +41,17 @@ def start_server():
     return server, f"http://127.0.0.1:{server.server_address[1]}/"
 
 
-def serve_and_open() -> int:
+def serve_and_open(fragment: str = "") -> int:
+    """Serves the bundled app and opens it; ``fragment`` (#s=…) carries the settings."""
     if not web_available():
-        print(f"qwell: the web app is not bundled in this install. Open {LIVE_URL} instead.")
-        return 1
+        print("qwell: the web app is not bundled in this install; opening the live app instead")
+        print(LIVE_URL + fragment)
+        webbrowser.open(LIVE_URL + fragment)
+        return 0
     server, url = start_server()
-    print(f"qwell web app: {url}  (Ctrl+C to stop)")
-    webbrowser.open(url)
+    print(f"qwell web app: {url}{fragment}")
+    print("Ctrl+C to stop")
+    webbrowser.open(url + fragment)
     try:
         threading.Event().wait()
     except KeyboardInterrupt:

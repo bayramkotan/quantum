@@ -64,7 +64,7 @@ ortak bir referans sonuç dosyasına karşı test edilir, yani aynı sayıları 
 ## Kurulum
 
 ```bash
-pip install qwell          # masaüstü uygulaması + CLI; çalıştır: qwell
+pip install qwell          # masaüstü uygulaması + CLI; çalıştır: qwell (ya da qw)
 cargo install qwell        # yalnızca CLI, en hızlısı
 npm install -g @bayramkotan/qwell   # CLI + çevrimdışı web uygulaması; ya da: npx @bayramkotan/qwell
 ```
@@ -75,51 +75,60 @@ kendi bilgisayarınızda çalıştırıp tarayıcıda açar (Python ve Node).
 
 ## Komut satırı
 
+Uygulamanın yaptığı her şeyin kendi komutu var. `qw`, `qwell`'in kısa adıdır; Python, Rust ve Node
+sürümleri aynı komutları alır ve aynı metni yazar (sürüm iş akışı bunu 72 komutta denetler).
+
+| Komut | Ne yapar |
+|---|---|
+| `qwell levels` | ilk enerji seviyeleri (`--count N`) |
+| `qwell search` | `-E` değerinden yukarı ya da aşağı bulunan özdurum (*Fonksiyonu bul*) |
+| `qwell state N` | N. özdurum: ⟨x⟩, Δx, ⟨T⟩, ⟨V⟩ ve yasak bölge olasılığı |
+| `qwell fixed` | sabit enerjide atılan ψ ve ψ(Ls)/ψmaks (*Değişen: Phi(1)*) |
+| `qwell plot [N]` | ψ ve \|ψ\|²'yi terminalde çizer (`--width`, `--height`, `--only psi\|prob`) |
+| `qwell potential` | bloklar ve V(x) profili |
+| `qwell table [N]` | ψ değerleri, 0–9999 ya da duvarın ötesi 10000–10199 (`--range`, `--from`, `--to`, `--step`) |
+| `qwell bands` | periyodik potansiyelde enerji bantları ve boşluklar |
+| `qwell tunnel` | her seviyenin yasak bölgede bulunma olasılığı |
+| `qwell analytic` | sayısal seviyeler ile E_n = n²π²/(2mL²) yan yana |
+| `qwell evolve 1,2` | süperpozisyonun zaman evrimi: her adımda ⟨x⟩, Δx ve sol yarı olasılığı; `--out` \|Ψ(x,t)\|²'yi yazar |
+| `qwell export` | seviyeleri ya da durumları CSV veya JSON olarak yazar (`--what`, `--format`, `--out`) |
+| `qwell config new \| show \| check` | ayar dosyası oluşturur, gösterir ya da doğrular |
+| `qwell share` | aynı ayarları web uygulamasında açan bağlantı (`--open`) |
+| `qwell presets [show AD]` | hazır örnekler |
+| `qwell gui` / `qwell web` | masaüstü penceresi (Python) / tarayıcıda uygulama |
+| `qwell update [--check]` | son sürüme günceller |
+| `qwell info` | sürüm ve kurulum bilgisi |
+| `qwell completion KABUK` | bash, zsh, fish ya da PowerShell için sekme tamamlama |
+| `qwell help [KOMUT]` | yardım; `-v`, `-V` ve `--version` sürümü yazar |
+
+Ayar seçenekleri hesap yapan her komutta geçerlidir:
+
 ```text
-qwell <komut> [seçenekler]
-
-  levels      ilk enerji seviyeleri
-  search      --energy değerinden yukarı ya da aşağı bulunan özdurum ("Fonksiyonu bul")
-  state       --level numaralı özdurum
-  fixed       ψ'yi sabit --energy değerinde atar, ψ(Ls)'yi bildirir ("Değişen: Phi(1)")
-  presets     hazır örneklerin listesi
-  web         etkileşimli uygulamayı tarayıcıda açar
-  gui         masaüstü penceresini açar (Python)
-  version     sürümü yazdırır
-
-  --preset AD          hazır bir örnekle başlar
-  --config DOSYA       web uygulamasının kaydettiği ayarlar (quantum-config.json)
-  -E, --energy X       enerji E (varsayılan 4)
-  --lo X, --ls X       kuyunun duvarları (varsayılan 0 ve 20)
-  --mass N             kütle üssü, m = 10^N (varsayılan 0)
-  --block V:X0:XS      potansiyel bloğu; birden fazlası için tekrarlayın
-  --periodic           blok desenini kuyu boyunca tekrarlar
-  --precision 1|2|3    ikiye bölme toleransı 1e-6, 1e-9, 1e-12
-  --direction D        increase | decrease
-  --level N            "state" için seviye
-  --count N            "levels" için seviye sayısı (varsayılan 10)
-  --csv DOSYA          her ızgara noktası için x, V, ψ, |ψ|² yazar
-  --json               makinece okunabilir çıktı
+--preset AD          hazır örnek: default, empty, barrier, doubleWell, step, finiteWell, harmonic, kronig
+--config DOSYA       web uygulamasının kaydettiği ayarlar (quantum-config.json)
+-E, --energy X       enerji E (varsayılan 4)
+--lo X, --ls X       kuyunun duvarları (varsayılan 0 ve 20)
+--mass N             kütle üssü, m = 10^N (varsayılan 0)
+--block V:X0:XS      potansiyel bloğu; birden fazlası için tekrarlayın
+--periodic           blok desenini kuyu boyunca tekrarlar
+--precision 1|2|3    ikiye bölme toleransı 1e-6, 1e-9, 1e-12
+--direction D        increase | decrease
+--json               makinece okunabilir çıktı
 ```
 
 ```console
-$ qwell search -E 4 --block 2:8:15 --block 5:5:8
-qwell 0.0.3 · Lo = 0, Ls = 20, m = 10^0, 2 blocks
-  level n      14
-  energy E     4.230114413
-  nodes        13
-  <x>          2.919573453
-  Δx           1.721253268
-  <T>          3.641473856
-  <V>          0.5886405574
-  P(V > E)     11.73614109 %
-  ψ max        0.5864927301
-  ψ min        -0.5864926924
+$ qwell bands --preset kronig
+qwell 0.0.4 · Lo = 0, Ls = 20, m = 10^0, 2 blocks, periodic
+  8 cells, so each band holds 8 levels
+  band  levels  E min        E max        width        gap above
+  1     1–8     0.424050133  0.894079606  0.470029473  0.9155563016
+  2     9–16    1.809635908  3.527045322  1.717409414  0.8783558545
+  3     17–24   4.405401176  7.752680336  3.34727916   —
 ```
 
-Web uygulamasında *Kaydet* ile kaydedilen dosya komut satırında olduğu gibi çalışır:
-`qwell search --config quantum-config.json`. Komut satırındaki seçenekler dosyanın, dosya da
-`--preset`'in önüne geçer.
+Web uygulamasında *Kaydet* ile kaydedilen dosya komut satırında olduğu gibi çalışır
+(`qwell search --config quantum-config.json`); komut satırındaki seçenekler dosyanın, dosya da
+`--preset`'in önüne geçer. `qwell share` ters yönde çalışır ve ayarları bir bağlantıya çevirir.
 
 ## Kütüphane olarak
 
@@ -327,7 +336,7 @@ döşemeyi denetler. Her sürümde, hiçbir şey yayınlanmadan önce çalışı
   ```json
   {
     "format": "quantum-config",
-    "version": "0.0.3",
+    "version": "0.0.4",
     "E": 4, "Lo": 0, "Ls": 20, "massExponent": 0,
     "variable": "energy", "direction": "increase", "precision": 2,
     "periodic": false,
@@ -366,6 +375,7 @@ npm test                    # JavaScript çözücü, golden veri ve CLI (Vitest)
 pip install -e ".[dev]" && python -m pytest -q    # Python sürümü
 cargo test                  # Rust sürümü
 npm run golden              # tests/golden.json'ı JavaScript çözücüden yeniden yazar
+cargo build --release && node tools/cli_parity.mjs   # üç sürümde aynı çıktı
 ```
 
 ```
@@ -374,15 +384,15 @@ quantum/
 │   ├── physics/solver.js        çözücü: Numerov, düğüm sayımı, özdurumlar, gözlenebilirler
 │   ├── components/              Plot, Ladder, PotentialTable, PhiTable (web uygulaması)
 │   ├── lib/io.js · presets.js · i18n.js · App.jsx · styles.css
-│   └── qwell/                   Python sürümü: solver.py, cli.py, gui.py, server.py, presets.py, config.py
+│   └── qwell/                   Python sürümü: solver.py, cli.py, fmt.py, gui.py, server.py, presets.py, config.py
 ├── js/                          Node sürümü: qwell.js (kütüphane), commands.js + cli.js (CLI)
-├── rust/                        Rust sürümü: lib.rs (kütüphane + testler), main.rs (CLI)
+├── rust/                        Rust sürümü: lib.rs (kütüphane + testler), cli.rs + fmt.rs (CLI), main.rs + qw.rs (qwell, qw)
 ├── tests/
 │   ├── golden.json              üç sürümün ortak referans sonuçları
 │   ├── solver.test.js · golden.test.js
 │   └── test_core.py
 ├── packaging/                   PyInstaller masaüstü derlemesi
-├── tools/make_golden.mjs
+├── tools/make_golden.mjs · cli_parity.mjs
 ├── package.json · pyproject.toml · Cargo.toml
 └── .github/workflows/release.yml
 ```
@@ -397,7 +407,7 @@ gh workflow run release.yml -f version=vX.Y.Z -f title="kısa başlık"
 ```
 
 Koşu, `src/qwell/__init__.py`, `package.json` ve `Cargo.toml` dosyalarındaki sürümün aynı olduğunu
-denetler; JavaScript, Python ve Rust testlerini çalıştırır; web uygulamasını derleyip GitHub Pages'e
+denetler; JavaScript, Python ve Rust testlerini ve komut satırı eşlik denetimini çalıştırır; web uygulamasını derleyip GitHub Pages'e
 yayınlar; Windows, Linux ve macOS için taşınabilir masaüstü uygulamalarını derler; GitHub Release'i
 oluşturur ve Trusted Publishing ile PyPI, npm ve crates.io'ya yayınlar. Bir registry'de zaten bulunan
 sürüm atlanır; derlenemeyen bir masaüstü platformu sürümü düşürmez, sürümün dışında bırakılır.

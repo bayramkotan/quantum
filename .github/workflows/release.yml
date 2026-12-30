@@ -50,6 +50,10 @@ jobs:
           python -m pytest -q
       - name: Rust tests (golden data)
         run: cargo test --locked
+      - name: Command line prints the same in Node, Python and Rust
+        run: |
+          cargo build --release --locked
+          node tools/cli_parity.mjs
 
   web:
     needs: test
@@ -143,7 +147,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           awk -v v="## ${VERSION}" 'index($0, v) == 1 { on = 1; next } on && /^## v/ { exit } on { print }' CHANGELOG.md > notes.md
-          printf '\n**Live:** https://bayramkotan.github.io/quantum/\n\n**Install:** `pip install qwell` · `cargo install qwell` · `npm install -g @bayramkotan/qwell`\n' >> notes.md
+          printf '\n**Live:** https://bayramkotan.github.io/quantum/\n\n**Install:** `pip install qwell` · `cargo install qwell` · `npm install -g @bayramkotan/qwell` — then `qwell --help` (short name `qw`)\n' >> notes.md
           ls -la out
           if gh release view "$VERSION" >/dev/null 2>&1; then
             gh release upload "$VERSION" out/* --clobber

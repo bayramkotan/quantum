@@ -123,3 +123,19 @@ def test_cli_csv(tmp_path):
     assert main(["state", "--level", "2", "--preset", "empty", "--csv", str(out)]) == 0
     lines = out.read_text().splitlines()
     assert lines[0] == "i,x,V,psi,psi2" and len(lines) == 10202
+
+
+def test_cli_new_commands():
+    from qwell.cli import execute
+
+    code, lines, _ = execute(["bands", "--preset", "kronig", "--json"])
+    out = json.loads("\n".join(lines))
+    assert code == 0 and out["cells"] == 8 and out["bands"][0]["to"] == 8
+    code, lines, _ = execute(["plot", "1", "--preset", "empty", "--width", "40", "--height", "9"])
+    rows = [l for l in lines if l.startswith("|")]
+    assert code == 0 and len(rows) == 9 and all(len(r) == 42 for r in rows)
+    code, lines, _ = execute(["evolve", "1,2", "--preset", "doubleWell", "--frames", "2", "--json"])
+    frames = json.loads("\n".join(lines))["frames"]
+    assert frames[0]["left"] > 0.99 and frames[1]["left"] < 0.01
+    assert execute(["bands"])[0] == 1
+    assert execute(["-V"])[1] == execute(["version"])[1]

@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.0.4 — 2026-12-30
+
+Everything the app does now has its own command, in all three editions, with `qw` as a short name.
+
+### New commands
+- `plot [N]`: ψ and |ψ|² drawn in the terminal, with V(x) and the walls (`--width`, `--height`, `--only psi|prob`).
+- `potential`: the blocks as a table and a profile of V(x).
+- `table [N]`: ψ values for any part of the grid, including the 200 points past the wall (`--range`, `--from`, `--to`, `--step`).
+- `bands`: energy bands and gaps of a periodic potential (one band per number of cells).
+- `tunnel`: the forbidden-region probability, ⟨x⟩ and Δx of each level.
+- `analytic`: numerical levels next to E_n = n²π²/(2mL²) with the relative error.
+- `evolve 1,2[,…]`: a superposition in time, with ⟨x⟩, Δx and the left-half probability per step; `--out` writes |Ψ(x,t)|² and Re Ψ as CSV.
+- `export`: levels or states as CSV or JSON (`--what`, `--format`, `--count`, `--step`, `--out`).
+- `config new | show | check`: write, print or validate a settings file in the web app's format.
+- `share`: a link that opens the same settings in the web app (`--open`).
+- `presets show NAME`, `update [--check]`, `info`, `completion bash|zsh|fish|powershell`, `help [COMMAND]`.
+- `-v`, `-V`, `--version` and `--Version` all print the version; `state N`, `plot N` and `table N` take the level directly.
+- `qwell web` and the desktop window open with the settings given on the command line.
+
+### Editions
+- Python: `src/qwell/fmt.py` formats numbers and JSON exactly as JavaScript does; `qw` entry point.
+- Rust: the command line moves to `rust/cli.rs` and `rust/fmt.rs`; second binary `qw`; `qwell web` opens the live app.
+- Node: `qw` bin next to `qwell`.
+
+### Tests
+- `tools/cli_parity.mjs` runs the Node, Python and Rust editions on 72 commands (including the files they write) and fails if their output differs; it runs in the release workflow.
+- New Vitest, pytest and Rust tests for the plot size, Kronig–Penney bands, double-well evolution, share links and completion scripts.
+
 ## v0.0.3 — 2026-12-28
 
 The solver ships as **qwell** on PyPI and crates.io and as **@bayramkotan/qwell** on npm (npm refuses the bare name as too close to `quill`); the command is `qwell` everywhere.

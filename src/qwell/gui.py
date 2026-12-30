@@ -9,7 +9,7 @@ from . import __version__
 from .server import LIVE_URL, start_server, web_available, web_root
 
 
-def run() -> int:
+def run(fragment: str = "") -> int:
     try:
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QIcon
@@ -19,7 +19,7 @@ def run() -> int:
         print(f"qwell: desktop window unavailable ({exc}); opening the browser instead.")
         from .server import serve_and_open
 
-        return serve_and_open()
+        return serve_and_open(fragment)
 
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("qwell")
@@ -57,7 +57,7 @@ def run() -> int:
         item.accept()
 
     view.page().profile().downloadRequested.connect(on_download)
-    view.load(QUrl(url))
+    view.load(QUrl(url + fragment))
     window.resize(1440, 940)
     window.show()
     code = app.exec()

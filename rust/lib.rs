@@ -22,6 +22,9 @@
 
 use std::f64::consts::PI;
 
+pub mod cli;
+pub mod fmt;
+
 pub const GRID_STEPS: usize = 10_000;
 pub const EXTRA_STEPS: usize = 200;
 const RESCALE_LIMIT: f64 = 1e150;

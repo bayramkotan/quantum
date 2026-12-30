@@ -63,7 +63,7 @@ against one shared file of reference results, so they print the same numbers.
 ## Install
 
 ```bash
-pip install qwell          # desktop app + CLI; run: qwell
+pip install qwell          # desktop app + CLI; run: qwell (or qw)
 cargo install qwell        # CLI only, the fastest
 npm install -g @bayramkotan/qwell   # CLI + the web app offline; or: npx @bayramkotan/qwell
 ```
@@ -74,58 +74,76 @@ the interactive app on your machine and opens it in the browser (Python and Node
 
 ## Command line
 
+Everything the app does has its own command. `qw` is a short name for `qwell`, and the Python, Rust
+and Node editions take the same commands and print the same text (the release workflow checks this
+on 72 commands).
+
+| Command | What it does |
+|---|---|
+| `qwell levels` | the first energy levels (`--count N`) |
+| `qwell search` | the eigenstate found from `-E`, upward or downward (*Find the function*) |
+| `qwell state N` | eigenstate N with ⟨x⟩, Δx, ⟨T⟩, ⟨V⟩ and the forbidden-region probability |
+| `qwell fixed` | ψ shot at a fixed energy, with ψ(Ls)/ψmax (*Vary: Phi(1)*) |
+| `qwell plot [N]` | ψ and \|ψ\|² drawn in the terminal (`--width`, `--height`, `--only psi\|prob`) |
+| `qwell potential` | the blocks and a profile of V(x) |
+| `qwell table [N]` | ψ values, 0–9999 or past the wall 10000–10199 (`--range`, `--from`, `--to`, `--step`) |
+| `qwell bands` | energy bands and gaps of a periodic potential |
+| `qwell tunnel` | the forbidden-region probability of each level |
+| `qwell analytic` | numerical levels next to E_n = n²π²/(2mL²) |
+| `qwell evolve 1,2` | a superposition in time: ⟨x⟩, Δx and the left-half probability per step; `--out` writes \|Ψ(x,t)\|² |
+| `qwell export` | levels or states as CSV or JSON (`--what`, `--format`, `--out`) |
+| `qwell config new \| show \| check` | write, print or validate a settings file |
+| `qwell share` | a link that opens the same settings in the web app (`--open`) |
+| `qwell presets [show NAME]` | the built-in examples |
+| `qwell gui` / `qwell web` | the desktop window (Python) / the app in the browser |
+| `qwell update [--check]` | update to the latest release |
+| `qwell info` | version and installation details |
+| `qwell completion SHELL` | tab completion for bash, zsh, fish or PowerShell |
+| `qwell help [COMMAND]` | help; `-v`, `-V` and `--version` print the version |
+
+Settings options work with every command that computes:
+
 ```text
-qwell <command> [options]
-
-  levels      the first energy levels
-  search      eigenstate found from --energy, upward or downward ("Find the function")
-  state       eigenstate number --level
-  fixed       shoot ψ at a fixed --energy and report ψ(Ls) ("Vary: Phi(1)")
-  presets     list the built-in examples
-  web         open the interactive app in the browser
-  gui         open the desktop window (Python)
-  version     print the version
-
-  --preset NAME        start from a built-in example
-  --config FILE        settings saved by the web app (quantum-config.json)
-  -E, --energy X       energy E (default 4)
-  --lo X, --ls X       walls of the well (default 0 and 20)
-  --mass N             mass exponent, m = 10^N (default 0)
-  --block V:X0:XS      potential block; repeat for several
-  --periodic           repeat the block pattern across the well
-  --precision 1|2|3    bisection tolerance 1e-6, 1e-9, 1e-12
-  --direction D        increase | decrease
-  --level N            level for "state"
-  --count N            number of levels for "levels" (default 10)
-  --csv FILE           write x, V, ψ, |ψ|² for every grid point
-  --json               machine-readable output
+--preset NAME        built-in example: default, empty, barrier, doubleWell, step, finiteWell, harmonic, kronig
+--config FILE        settings saved by the web app (quantum-config.json)
+-E, --energy X       energy E (default 4)
+--lo X, --ls X       walls of the well (default 0 and 20)
+--mass N             mass exponent, m = 10^N (default 0)
+--block V:X0:XS      potential block; repeat for several
+--periodic           repeat the block pattern across the well
+--precision 1|2|3    bisection tolerance 1e-6, 1e-9, 1e-12
+--direction D        increase | decrease
+--json               machine-readable output
 ```
 
 ```console
-$ qwell search -E 4 --block 2:8:15 --block 5:5:8
-qwell 0.0.3 · Lo = 0, Ls = 20, m = 10^0, 2 blocks
-  level n      14
-  energy E     4.230114413
-  nodes        13
-  <x>          2.919573453
-  Δx           1.721253268
-  <T>          3.641473856
-  <V>          0.5886405574
-  P(V > E)     11.73614109 %
-  ψ max        0.5864927301
-  ψ min        -0.5864926924
+$ qwell plot 2 --preset doubleWell --width 48 --height 9
+qwell 0.0.4 · Lo = 0, Ls = 20, m = 10^0, 3 blocks
+n = 2   E = 0.1458575309   nodes = 1
+|              ****             ..               |
+|::::::::::  **.  .**  ::::    .  ..   ::::::::: |
+|:::::::::: *.     ..* ::::  ..     .  ::::::::: |
+|:::::::::**.        .*:::: .        . ::::::::: |
+|*********..----------.****.----------..*********|
+|                          *          **         |
+|                           *        *           |
+|                            **    **            |
+|                              ****              |
+0                       10                      20
+  * ψ    . |ψ|²    : V(x), scaled    - zero    | infinite walls
 
-$ qwell levels --preset empty --count 3
-qwell 0.0.3 · Lo = 0, Ls = 20, m = 10^0, 0 blocks
-    n  E                 analytic
-    1  0.01233700525     0.0123370055
-    2  0.04934802217     0.04934802201
-    3  0.1110330496      0.1110330495
+$ qwell bands --preset kronig
+qwell 0.0.4 · Lo = 0, Ls = 20, m = 10^0, 2 blocks, periodic
+  8 cells, so each band holds 8 levels
+  band  levels  E min        E max        width        gap above
+  1     1–8     0.424050133  0.894079606  0.470029473  0.9155563016
+  2     9–16    1.809635908  3.527045322  1.717409414  0.8783558545
+  3     17–24   4.405401176  7.752680336  3.34727916   —
 ```
 
-A file saved with *Save* in the web app runs unchanged on the command line:
-`qwell search --config quantum-config.json`. Options given on the command line override the file,
-and the file overrides `--preset`.
+A file saved with *Save* in the web app runs unchanged on the command line
+(`qwell search --config quantum-config.json`); options on the command line override the file, and
+the file overrides `--preset`. `qwell share` goes the other way and turns the settings into a link.
 
 ## As a library
 
@@ -336,7 +354,7 @@ tiling. They run on every release before anything is published.
   ```json
   {
     "format": "quantum-config",
-    "version": "0.0.3",
+    "version": "0.0.4",
     "E": 4, "Lo": 0, "Ls": 20, "massExponent": 0,
     "variable": "energy", "direction": "increase", "precision": 2,
     "periodic": false,
@@ -374,6 +392,7 @@ npm test                    # JavaScript solver, golden data and CLI (Vitest)
 pip install -e ".[dev]" && python -m pytest -q    # Python edition
 cargo test                  # Rust edition
 npm run golden              # rewrite tests/golden.json from the JavaScript solver
+cargo build --release && node tools/cli_parity.mjs   # same output in all three editions
 ```
 
 ```
@@ -382,15 +401,15 @@ quantum/
 │   ├── physics/solver.js        the solver: Numerov, node counting, eigenstates, observables
 │   ├── components/              Plot, Ladder, PotentialTable, PhiTable (the web app)
 │   ├── lib/io.js · presets.js · i18n.js · App.jsx · styles.css
-│   └── qwell/                   Python edition: solver.py, cli.py, gui.py, server.py, presets.py, config.py
+│   └── qwell/                   Python edition: solver.py, cli.py, fmt.py, gui.py, server.py, presets.py, config.py
 ├── js/                          Node edition: qwell.js (library), commands.js + cli.js (CLI)
-├── rust/                        Rust edition: lib.rs (library + tests), main.rs (CLI)
+├── rust/                        Rust edition: lib.rs (library + tests), cli.rs + fmt.rs (CLI), main.rs + qw.rs (qwell, qw)
 ├── tests/
 │   ├── golden.json              reference results shared by all three editions
 │   ├── solver.test.js · golden.test.js
 │   └── test_core.py
 ├── packaging/                   PyInstaller desktop build
-├── tools/make_golden.mjs
+├── tools/make_golden.mjs · cli_parity.mjs
 ├── package.json · pyproject.toml · Cargo.toml
 └── .github/workflows/release.yml
 ```
@@ -404,7 +423,7 @@ gh workflow run release.yml -f version=vX.Y.Z -f title="short title"
 ```
 
 It checks that `src/qwell/__init__.py`, `package.json` and `Cargo.toml` carry the same version, runs
-the JavaScript, Python and Rust tests, builds the web app, publishes it to GitHub Pages, builds the
+the JavaScript, Python and Rust tests and the command-line parity check, builds the web app, publishes it to GitHub Pages, builds the
 portable desktop apps for Windows, Linux and macOS, creates the GitHub Release and publishes to PyPI,
 npm and crates.io through Trusted Publishing. A version already on a registry is skipped, and a desktop
 platform that does not build is left out of the release instead of failing it.

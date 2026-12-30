@@ -6,7 +6,7 @@
 >>> s.n, round(s.E, 6)  # doctest: +SKIP
 """
 
-__version__ = "0.0.3"
+__version__ = "0.0.4"
 
 from .solver import (  # noqa: E402,F401
     EXTRA_STEPS,
