@@ -139,3 +139,37 @@ def test_cli_new_commands():
     assert frames[0]["left"] > 0.99 and frames[1]["left"] < 0.01
     assert execute(["bands"])[0] == 1
     assert execute(["-V"])[1] == execute(["version"])[1]
+
+
+# ───────────── v0.0.5: ramps, delta spikes, scattering, packets ─────────────
+
+def test_barrier_transmission_matches_formula():
+    from qwell import transmission
+
+    p = make_problem(0, 20, [{"v": 1.5, "x0": 9, "xs": 11}])
+    exact = 1 / (1 + 2.25 * math.sinh(2) ** 2 / 2)
+    r = transmission(p, 1)
+    assert abs(r["T"] - exact) / exact < 2e-5
+    assert abs(r["T"] + r["R"] - 1) < 1e-10
+
+
+def test_delta_well_ground_state():
+    from qwell import eigenvalue
+
+    p = make_problem(0, 20, [], deltas=[{"s": 1, "x": 10}])
+    assert abs(eigenvalue(p, 1, 1e-12) - 0.04097733443914405) / 0.0409773344 < 1e-4
+
+
+def test_ramp_is_linear():
+    from qwell.solver import Block, potential_at
+
+    assert abs(potential_at(5, [Block(0, 0, 20, 2)], 0, 0) - 0.5) < 1e-12
+
+
+def test_packet_coefficients_are_normalised():
+    from qwell import packet_coefficients
+
+    p = make_problem(0, 20, [])
+    states, c_re, c_im, captured = packet_coefficients(p, 10, 1, 1, 30, 1e-9)
+    assert abs(sum(a * a + b * b for a, b in zip(c_re, c_im)) - 1) < 1e-12
+    assert captured > 0.999

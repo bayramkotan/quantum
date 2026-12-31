@@ -27,6 +27,10 @@ writeFileSync(
   JSON.stringify({ format: 'quantum-config', E: 1, Lo: 0, Ls: 20, blocks: [{ v: 1.5, x0: 9, xs: 11 }], extra: 1 }),
 )
 writeFileSync(join(work, 'bad.json'), JSON.stringify({ E: 'x', Lo: 5, Ls: 1, precision: 7, blocks: [{ v: 1, x0: 3, xs: 2 }] }))
+writeFileSync(
+  join(work, 'spikes.json'),
+  JSON.stringify({ format: 'quantum-config', Lo: 0, Ls: 20, blocks: [{ v: -1, x0: 2, xs: 6, v2: -3 }, { v: 1, x0: 7, xs: 8, v2: 'x' }], deltas: [{ s: -2, x: 10 }, { s: 1, x: 30 }, { s: 'q', x: 1 }] }),
+)
 
 const cases = [
   ['--version'],
@@ -97,6 +101,28 @@ const cases = [
   ['evolve'],
   ['help', 'nope'],
   ['levels', '--frobnicate'],
+  ['levels', '--preset', 'ramp', '--count', '5'],
+  ['levels', '--preset', 'delta', '--count', '4', '--json'],
+  ['potential', '--preset', 'ramp', '--width', '40'],
+  ['potential', '--block', '1:2:6', '--block', '0:6:14:2', '--delta', '1.5:16', '--json'],
+  ['potential', '--preset', 'delta'],
+  ['state', '1', '--preset', 'delta'],
+  ['plot', '1', '--delta', '2:10', '--block', '0:0:20:1', '--width', '50', '--height', '11'],
+  ['scatter', '--preset', 'barrier'],
+  ['scatter', '--preset', 'barrier', '--from', '0.5', '--to', '3', '--count', '6', '--json'],
+  ['scatter', '--delta', '1:10', '--block', '0:0:1', '-E', '1', '--count', '5'],
+  ['scatter', '--to', '1e6'],
+  ['scatter', '--from', '2', '--to', '1'],
+  ['evolve', '--packet', '6:1:2', '--frames', '4'],
+  ['evolve', '--packet', '10:1.5:0', '--count', '20', '--frames', '2', '--json'],
+  ['evolve', '1,2', '--packet', '6:1:2'],
+  ['evolve', '--packet', '6:0:2'],
+  ['levels', '--block', '1:2:3:4:5'],
+  ['levels', '--delta', '1'],
+  ['config', 'check', join(work, 'spikes.json')],
+  ['config', 'show', '--preset', 'delta'],
+  ['presets', 'show', 'ramp'],
+  ['share', '--preset', 'delta'],
 ]
 
 const fileCases = [
@@ -104,6 +130,8 @@ const fileCases = [
   { args: (d) => ['export', '--what', 'states', '--count', '3', '--step', '500', '--out', join(d, 'states.csv')], file: 'states.csv' },
   { args: (d) => ['evolve', '1,2', '--preset', 'doubleWell', '--frames', '3', '--step', '1000', '--out', join(d, 'evo.csv')], file: 'evo.csv' },
   { args: (d) => ['state', '2', '--preset', 'empty', '--csv', join(d, 'grid.csv')], file: 'grid.csv' },
+  { args: (d) => ['scatter', '--preset', 'barrier', '--count', '7', '--out', join(d, 'tr.csv')], file: 'tr.csv' },
+  { args: (d) => ['evolve', '--packet', '5:1:1', '--count', '10', '--frames', '2', '--step', '2000', '--out', join(d, 'pk.csv')], file: 'pk.csv' },
 ]
 
 function run(edition, args) {

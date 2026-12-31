@@ -30,8 +30,11 @@ from .solver import (
     is_empty_well,
     make_problem,
     max_resolvable_level,
+    packet_coefficients,
+    scatter_sweep,
     search_from,
     spectrum,
+    transmission,
 )
 
 VERSION = __version__
@@ -48,8 +51,9 @@ COMMANDS = [
     ("table", "ψ value table (0–9999 and 10000–10199)", "qwell table [N] [--range main|ext] [--from I] [--to J] [--step K]"),
     ("bands", "energy bands and gaps of a periodic potential", "qwell bands [--count N]"),
     ("tunnel", "probability in the classically forbidden region, level by level", "qwell tunnel [--count N]"),
+    ("scatter", "transmission T(E) and reflection R(E) with the walls taken away", "qwell scatter [--from E1] [--to E2] [--count N] [--out FILE]"),
     ("analytic", "numerical levels against the empty-well formula", "qwell analytic [--count N]"),
-    ("evolve", "time evolution of a superposition of levels", "qwell evolve 1,2[,3…] [--t-end T] [--frames F] [--out FILE] [--step K]"),
+    ("evolve", "time evolution of a superposition of levels", "qwell evolve 1,2[,3…] | --packet X0:SIGMA:K0 [--count M] [--t-end T] [--frames F] [--out FILE] [--step K]"),
     ("export", "levels or states as CSV or JSON", "qwell export [--what levels|states] [--format csv|json] [--count N] [--step K] [--out FILE]"),
     ("config", "settings files: new, show, check", "qwell config new [FILE] | config show | config check FILE"),
     ("share", "link that opens these settings in the web app", "qwell share [--open]"),
@@ -70,19 +74,22 @@ OPTIONS = [
     ("-E, --energy X", "energy E (default 4)"),
     ("--lo X, --ls X", "walls of the infinite well (default 0 and 20)"),
     ("--mass N", "mass exponent, m = 10^N (default 0)"),
-    ("--block V:X0:XS", "potential block; repeat for several"),
+    ("--block V:X0:XS[:V2]", "potential block, flat or a ramp from V to V2; repeat for several"),
+    ("--delta S:X", "delta spike of strength S at X; repeat for several"),
     ("--periodic", "repeat the block pattern across the well"),
     ("--precision 1|2|3", "bisection tolerance 1e-6, 1e-9, 1e-12 (default 2)"),
     ("--direction D", "increase | decrease (default increase)"),
     ("--level N", "level number (same as the N after state, plot, table)"),
     ("--count N", "number of levels"),
     ("--levels LIST", "levels for evolve, e.g. 1,2"),
+    ("--packet X0:SIGMA:K0", "evolve: start from a Gaussian wave packet"),
     ("--t-end T", "evolve: end time (default one slowest beat period)"),
     ("--frames F", "evolve: number of time steps (default 40)"),
     ("--width W, --height H", "plot size in characters (default 72 × 21)"),
     ("--only psi|prob", "plot: draw only ψ or only |ψ|²"),
     ("--range main|ext", "table: the well (0–9999) or past the wall (10000–10199)"),
     ("--from I, --to J, --step K", "table / export / evolve: grid indices and stride"),
+    ("--from E1, --to E2", "scatter: energy range"),
     ("--what levels|states", "export: what to write (default levels)"),
     ("--format csv|json", "export: file format (default csv)"),
     ("--out FILE", "write to a file instead of the terminal"),
@@ -125,6 +132,8 @@ def main_help():
         "  qwell search -E 4 --block 2:8:15 --block 5:5:8",
         "  qwell plot 3 --preset doubleWell",
         "  qwell evolve 1,2 --preset doubleWell",
+        "  qwell scatter --preset barrier",
+        "  qwell evolve --packet 6:1:2",
         "  qwell help evolve",
     ]
     return lines
@@ -138,7 +147,7 @@ def command_help(name):
                 "",
                 f"Usage: {u}",
                 "",
-                "Settings options (--preset, --config, -E, --lo, --ls, --mass, --block, --periodic, --precision) apply to every command that computes.",
+                "Settings options (--preset, --config, -E, --lo, --ls, --mass, --block, --delta, --periodic, --precision) apply to every command that computes.",
                 "See: qwell --help",
             ]
     return None
@@ -152,6 +161,7 @@ VALUE_FLAGS = {
     "--count": "count", "--csv": "csv", "--levels": "levels", "--t-end": "tEnd", "--frames": "frames",
     "--width": "width", "--height": "height", "--only": "only", "--range": "range", "--from": "from",
     "--to": "to", "--step": "step", "--what": "what", "--format": "format", "--out": "out",
+    "--packet": "packet",
 }
 NUMERIC = {"E", "Lo", "Ls", "massExponent", "precision", "level", "count", "tEnd", "frames", "width", "height", "from", "to", "step"}
 BOOL_FLAGS = {"--json": "json", "--periodic": "periodic", "--open": "open", "--check": "check", "-h": "help", "--help": "help"}
@@ -174,7 +184,7 @@ def _is_negative_number(a: str) -> bool:
 
 
 def parse_args(argv):
-    out = {"command": None, "positionals": [], "blocks": [], "flags": {}}
+    out = {"command": None, "positionals": [], "blocks": [], "deltas": [], "flags": {}}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -192,10 +202,22 @@ def parse_args(argv):
             if i + 1 >= len(argv):
                 raise UsageError("--block needs a value")
             parts = argv[i + 1].split(":")
-            if len(parts) != 3:
-                raise UsageError(f"--block wants V:X0:XS, got {argv[i + 1]}")
-            v, x0, xs = (to_number(p, "--block") for p in parts)
-            out["blocks"].append({"v": v, "x0": x0, "xs": xs})
+            if len(parts) not in (3, 4):
+                raise UsageError(f"--block wants V:X0:XS or V:X0:XS:V2, got {argv[i + 1]}")
+            nums = [to_number(p, "--block") for p in parts]
+            blk = {"v": nums[0], "x0": nums[1], "xs": nums[2]}
+            if len(nums) == 4:
+                blk["v2"] = nums[3]
+            out["blocks"].append(blk)
+            i += 1
+        elif a == "--delta":
+            if i + 1 >= len(argv):
+                raise UsageError("--delta needs a value")
+            parts = argv[i + 1].split(":")
+            if len(parts) != 2:
+                raise UsageError(f"--delta wants S:X, got {argv[i + 1]}")
+            sv, x = (to_number(p, "--delta") for p in parts)
+            out["deltas"].append({"s": sv, "x": x})
             i += 1
         elif a.startswith("-") and not _is_negative_number(a):
             raise UsageError(f"unknown option {a}")
@@ -239,6 +261,8 @@ def build_config(args) -> dict:
         cfg["periodic"] = True
     if args["blocks"]:
         cfg["blocks"] = args["blocks"]
+    if args["deltas"]:
+        cfg["deltas"] = args["deltas"]
     if cfg["direction"] not in ("increase", "decrease"):
         raise UsageError("--direction must be increase or decrease")
     if cfg["precision"] not in (1, 2, 3):
@@ -273,7 +297,7 @@ def level_arg(args):
 # ───────────────────────────── shared output pieces ─────────────────────────────
 
 def physics(c):
-    return {k: c[k] for k in ("E", "Lo", "Ls", "massExponent", "precision", "direction", "periodic", "blocks")}
+    return {k: c[k] for k in ("E", "Lo", "Ls", "massExponent", "precision", "direction", "periodic", "blocks", "deltas")}
 
 
 def pretty(o):
@@ -282,9 +306,11 @@ def pretty(o):
 
 def header(cfg, problem):
     n = len(problem.blocks)
+    d = len(problem.deltas)
+    deltas = f", {d} delta{'' if d == 1 else 's'}" if d else ""
     return (
         f"qwell {VERSION} · Lo = {sig(cfg['Lo'])}, Ls = {sig(cfg['Ls'])}, m = 10^{cfg['massExponent']}, "
-        f"{n} block{'' if n == 1 else 's'}{', periodic' if cfg['periodic'] else ''}"
+        f"{n} block{'' if n == 1 else 's'}{deltas}{', periodic' if cfg['periodic'] else ''}"
     )
 
 
@@ -419,13 +445,22 @@ def plot_lines(problem, st, W, H, only):
 def potential_lines(cfg, problem, W):
     H = 8
     lines = [header(cfg, problem)]
-    if not problem.blocks:
+    if not problem.blocks and not problem.deltas:
         lines.append("  no blocks: V = 0 everywhere inside the walls")
-    else:
-        lines += table_lines(
-            ["block", "V", "x0", "xs"],
-            [[k + 1, sig(b.v), sig(b.x0), sig(b.xs)] for k, b in enumerate(problem.blocks)],
-        )
+    elif problem.blocks:
+        ramps = any(b.v2 is not None for b in problem.blocks)
+        if ramps:
+            lines += table_lines(
+                ["block", "V", "V2", "x0", "xs"],
+                [[k + 1, sig(b.v), "—" if b.v2 is None else sig(b.v2), sig(b.x0), sig(b.xs)] for k, b in enumerate(problem.blocks)],
+            )
+        else:
+            lines += table_lines(
+                ["block", "V", "x0", "xs"],
+                [[k + 1, sig(b.v), sig(b.x0), sig(b.xs)] for k, b in enumerate(problem.blocks)],
+            )
+    if problem.deltas:
+        lines += table_lines(["delta", "S", "x"], [[k + 1, sig(d.s), sig(d.x)] for k, d in enumerate(problem.deltas)])
     if problem.period > 0:
         lines.append(f"  periodic: the pattern repeats every {sig(problem.period)} ({js_round(problem.L / problem.period)} cells)")
     lines.append(f"  V min = {sig(problem.v_min)}, V max = {sig(problem.v_max)}")
@@ -490,8 +525,9 @@ def cmd_plot(args, cfg, problem, tol):
 def cmd_potential(args, cfg, problem, tol):
     W = int_flag(args["flags"], "width", 72, 20, 400)
     if args["flags"].get("json"):
-        blocks = [{"v": b.v, "x0": b.x0, "xs": b.xs} for b in problem.blocks]
-        return pretty({"version": VERSION, "config": physics(cfg), "blocks": blocks, "period": problem.period, "vMin": problem.v_min, "vMax": problem.v_max})
+        blocks = [b.as_dict() for b in problem.blocks]
+        deltas = [d.as_dict() for d in problem.deltas]
+        return pretty({"version": VERSION, "config": physics(cfg), "blocks": blocks, "deltas": deltas, "period": problem.period, "vMin": problem.v_min, "vMax": problem.v_max})
     return potential_lines(cfg, problem, W)
 
 
@@ -552,6 +588,39 @@ def cmd_tunnel(args, cfg, problem, tol):
     )
 
 
+def cmd_scatter(args, cfg, problem, tol):
+    f = args["flags"]
+    count = int_flag(f, "count", 40, 2, 2000)
+    top = max(problem.v_max, cfg["E"])
+    e_to = f["to"] if "to" in f else (2 * top if top > 0 else 1)
+    e_from = f["from"] if "from" in f else e_to / count
+    if not (e_from > 0) or not (e_to > e_from):
+        raise UsageError("scatter wants energies 0 < --from < --to")
+    k_max = math.pi / (12 * problem.dx)
+    e_max = (k_max * k_max) / (2 * problem.mass)
+    if e_to > e_max:
+        raise UsageError(f"--to is beyond the grid resolution (at most {sig(e_max)})")
+    points = scatter_sweep(problem, e_from, e_to, count)
+    at = transmission(problem, cfg["E"]) if cfg["E"] > 0 else None
+    out_path = f.get("out")
+    if out_path:
+        _write(out_path, "\n".join(["E,T,R"] + [f"{expo(p['E'], 15)},{expo(p['T'], 15)},{expo(p['R'], 15)}" for p in points]) + "\n")
+    out = []
+    if f.get("json"):
+        out += pretty({"version": VERSION, "config": physics(cfg), "at": at, "from": e_from, "to": e_to, "points": points})
+    else:
+        out += [header(cfg, problem), "  scattering: walls taken away, V = 0 outside [Lo, Ls], wave coming in from the left"]
+        if at:
+            out.append(f"  at E = {sig(at['E'])}: T = {sig(at['T'])}, R = {sig(at['R'])}")
+        out += table_lines(
+            ["E", "T", "R", "T  0 ─────────── 1"],
+            [[sig(p["E"]), sig(p["T"]), sig(p["R"]), "#" * js_round(p["T"] * 20)] for p in points],
+        )
+    if out_path:
+        out.append(f"written {out_path}")
+    return out
+
+
 def cmd_analytic(args, cfg, problem, tol):
     count = int_flag(args["flags"], "count", 10, 1, 60)
     rows = []
@@ -575,22 +644,48 @@ def parse_level_list(s):
     return sorted(set(ns))
 
 
+def parse_packet(s):
+    parts = str(s).split(":")
+    if len(parts) != 3:
+        raise UsageError(f"--packet wants X0:SIGMA:K0, got {s}")
+    x0, sigma, k0 = (to_number(p, "--packet") for p in parts)
+    if not sigma > 0:
+        raise UsageError("--packet: SIGMA must be positive")
+    return {"x0": x0, "sigma": sigma, "k0": k0}
+
+
 def cmd_evolve(args, cfg, problem, tol):
     f = args["flags"]
     lst = args["positionals"][0] if args["positionals"] else f.get("levels")
-    if lst is None:
-        raise UsageError("evolve needs levels, e.g. qwell evolve 1,2")
-    ns = parse_level_list(lst)
-    states = [eigenstate(problem, n, tol) for n in ns]
+    packet = None
+    if "packet" in f:
+        if lst is not None:
+            raise UsageError("evolve takes either levels or --packet, not both")
+        pk = parse_packet(f["packet"])
+        basis = int_flag(f, "count", 40, 1, 60)
+        states, c_a, c_b, captured = packet_coefficients(problem, pk["x0"], pk["sigma"], pk["k0"], basis, tol)
+        ns = [st.n for st in states]
+        packet = {**pk, "captured": captured}
+    else:
+        if lst is None:
+            raise UsageError("evolve needs levels, e.g. qwell evolve 1,2, or --packet X0:SIGMA:K0")
+        ns = parse_level_list(lst)
+        states = [eigenstate(problem, n, tol) for n in ns]
+        c_a = [1 / math.sqrt(len(states))] * len(states)
+        c_b = [0.0] * len(states)
     Es = [s.E for s in states]
     spread = max(Es) - min(Es)
-    t_end = f["tEnd"] if "tEnd" in f else (2 * math.pi) / (spread if spread > 0 else Es[0])
+    if "tEnd" in f:
+        t_end = f["tEnd"]
+    elif packet:
+        t_end = (2 * math.pi) / Es[0]
+    else:
+        t_end = (2 * math.pi) / (spread if spread > 0 else Es[0])
     if not t_end > 0:
         raise UsageError("--t-end must be positive")
     frames = int_flag(f, "frames", 40, 1, 10000)
     step = int_flag(f, "step", 10, 1, 100000)
     N, dx, Lo = problem.N, problem.dx, problem.Lo
-    c = 1 / math.sqrt(len(states))
     mid = (problem.Lo + problem.Ls) / 2
     summary = []
     csv = ["frame,t,i,x,prob,re"]
@@ -601,9 +696,11 @@ def cmd_evolve(args, cfg, problem, tol):
         t = t_end * fr / frames
         re = [0.0] * (N + 1)
         im = [0.0] * (N + 1)
-        for st in states:
-            cr = c * math.cos(-st.E * t)
-            ci = c * math.sin(-st.E * t)
+        for k, st in enumerate(states):
+            co = math.cos(-st.E * t)
+            si = math.sin(-st.E * t)
+            cr = c_a[k] * co - c_b[k] * si
+            ci = c_a[k] * si + c_b[k] * co
             psi = st.psi
             for i in range(N + 1):
                 re[i] += cr * psi[i]
@@ -624,9 +721,16 @@ def cmd_evolve(args, cfg, problem, tol):
     if out_path:
         _write(out_path, "\n".join(csv) + "\n")
     if f.get("json"):
-        out += pretty({"version": VERSION, "config": physics(cfg), "levels": ns, "energies": Es, "tEnd": t_end, "frames": summary})
+        doc = {"version": VERSION, "config": physics(cfg)}
+        if packet:
+            doc["packet"] = packet
+        doc.update({"levels": ns, "energies": Es, "tEnd": t_end, "frames": summary})
+        out += pretty(doc)
     else:
-        out += [header(cfg, problem), f"  Ψ = (ψ{' + ψ'.join(str(n) for n in ns)}) / √{len(ns)},  t from 0 to {sig(t_end)} in {frames} steps"]
+        if packet:
+            out += [header(cfg, problem), f"  Ψ(0) = Gaussian packet x0 = {sig(packet['x0'])}, σ = {sig(packet['sigma'])}, k0 = {sig(packet['k0'])} in {len(ns)} levels ({sig(packet['captured'] * 100)} % of it kept),  t from 0 to {sig(t_end)} in {frames} steps"]
+        else:
+            out += [header(cfg, problem), f"  Ψ = (ψ{' + ψ'.join(str(n) for n in ns)}) / √{len(ns)},  t from 0 to {sig(t_end)} in {frames} steps"]
         out += table_lines(
             ["frame", "t", "<x>", "Δx", "P(x < mid)"],
             [[s["frame"], sig(s["t"]), sig(s["meanX"]), sig(s["deltaX"]), f"{sig(s['left'] * 100)} %"] for s in summary],
@@ -731,10 +835,27 @@ def check_config(path):
         v, x0, xs = (float(x) for x in vals)
         if v < 0:
             warnings.append(f"block {k + 1}: negative height {sig(v)} is used as {sig(-v)}")
+        if "v2" in b and b["v2"] is not None:
+            if not _finite(b["v2"]):
+                errors.append(f"block {k + 1}: v2 must be a number")
+            elif float(b["v2"]) < 0:
+                warnings.append(f"block {k + 1}: negative v2 {sig(float(b['v2']))} is used as {sig(-float(b['v2']))}")
         if not xs > x0:
             errors.append(f"block {k + 1}: xs must be greater than x0")
         elif xs <= c["Lo"] or x0 >= c["Ls"]:
             warnings.append(f"block {k + 1}: lies outside the well and has no effect")
+    if "deltas" in raw and not isinstance(raw["deltas"], list):
+        errors.append("deltas must be a list")
+    for k, d in enumerate(raw["deltas"] if isinstance(raw.get("deltas"), list) else []):
+        vals = [d.get(key) if isinstance(d, dict) else None for key in ("s", "x")]
+        if not all(_finite(v) for v in vals):
+            errors.append(f"delta {k + 1}: s and x must be numbers")
+            continue
+        sv, x = (float(t) for t in vals)
+        if sv < 0:
+            warnings.append(f"delta {k + 1}: negative strength {sig(sv)} is used as {sig(-sv)}")
+        if x <= c["Lo"] or x >= c["Ls"]:
+            warnings.append(f"delta {k + 1}: lies on or outside the walls and has no effect")
     return errors, warnings
 
 
@@ -794,8 +915,8 @@ COMPLETION_VALUES = [
     ("--format", ["csv", "json"]),
 ]
 COMPLETION_OPTIONS = [
-    "--preset", "--config", "--energy", "--lo", "--ls", "--mass", "--block", "--periodic", "--precision",
-    "--direction", "--level", "--count", "--levels", "--t-end", "--frames", "--width", "--height", "--only",
+    "--preset", "--config", "--energy", "--lo", "--ls", "--mass", "--block", "--delta", "--periodic", "--precision",
+    "--direction", "--level", "--count", "--levels", "--packet", "--t-end", "--frames", "--width", "--height", "--only",
     "--range", "--from", "--to", "--step", "--what", "--format", "--out", "--csv", "--open", "--check",
     "--json", "--help", "--version",
 ]
@@ -932,7 +1053,7 @@ SETTINGS_FLAGS = ("preset", "config", "E", "Lo", "Ls", "massExponent", "precisio
 
 def settings_fragment(args):
     """#s=… for the web app, only when the command line sets something (else the app keeps its last session)."""
-    if not args["blocks"] and not any(k in args["flags"] for k in SETTINGS_FLAGS):
+    if not args["blocks"] and not args["deltas"] and not any(k in args["flags"] for k in SETTINGS_FLAGS):
         return ""
     return share_url(build_config(args))[len(LIVE_URL):]
 
@@ -955,6 +1076,7 @@ COMPUTE = {
     "table": cmd_table,
     "bands": cmd_bands,
     "tunnel": cmd_tunnel,
+    "scatter": cmd_scatter,
     "analytic": cmd_analytic,
     "evolve": cmd_evolve,
     "export": cmd_export,
@@ -993,7 +1115,7 @@ def execute(argv, default="gui"):
         if fn is None:
             return 2, [], [f"qwell: unknown command {cmd}", "Try: qwell --help"]
         cfg = build_config(args)
-        problem = make_problem(cfg["Lo"], cfg["Ls"], cfg["blocks"], cfg["massExponent"], cfg["periodic"])
+        problem = make_problem(cfg["Lo"], cfg["Ls"], cfg["blocks"], cfg["massExponent"], cfg["periodic"], cfg["deltas"])
         return 0, fn(args, cfg, problem, PRECISION[cfg["precision"]]["tol"]), []
     except UsageError as e:
         return 2, [], [f"qwell: {e}"]

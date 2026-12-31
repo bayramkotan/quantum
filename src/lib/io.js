@@ -21,8 +21,20 @@ export function sanitiseConfig(raw) {
   })
   if (Array.isArray(raw.blocks)) {
     out.blocks = raw.blocks
-      .map((b) => ({ v: Math.abs(Number(b.v)), x0: Number(b.x0), xs: Number(b.xs) }))
+      .filter((b) => b && typeof b === 'object')
+      .map((b) => {
+        const o = { v: Math.abs(Number(b.v)), x0: Number(b.x0), xs: Number(b.xs) }
+        if (b.v2 !== undefined && b.v2 !== null && Number.isFinite(Number(b.v2))) o.v2 = Math.abs(Number(b.v2))
+        return o
+      })
       .filter((b) => [b.v, b.x0, b.xs].every(Number.isFinite))
+      .slice(0, 256)
+  }
+  if (Array.isArray(raw.deltas)) {
+    out.deltas = raw.deltas
+      .filter((d) => d && typeof d === 'object')
+      .map((d) => ({ s: Math.abs(Number(d.s)), x: Number(d.x) }))
+      .filter((d) => Number.isFinite(d.s) && Number.isFinite(d.x))
       .slice(0, 64)
   }
   out.E = Math.abs(out.E)

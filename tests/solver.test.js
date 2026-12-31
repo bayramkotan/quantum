@@ -3,11 +3,16 @@ import {
   analyticLevel,
   countBelow,
   eigenstate,
+  eigenvalue,
   fixedEnergy,
   makeProblem,
+  packetCoefficients,
+  potentialAt,
   searchFrom,
   spectrum,
+  transmission,
 } from '../src/physics/solver.js'
+import { PRESETS } from '../src/presets.js'
 
 describe('empty infinite well', () => {
   const p = makeProblem({ Lo: 0, Ls: 20 })
@@ -112,4 +117,96 @@ describe('periodic potential', () => {
     expect(p.V[Math.round(8.5 / p.dx)]).toBe(4)
     expect(p.V[Math.round(9.5 / p.dx)]).toBe(0)
   })
+})
+
+// ───────────── v0.0.5: ramps, delta spikes, scattering, packets ─────────────
+
+describe('scattering without walls', () => {
+  it('matches the rectangular-barrier formula', () => {
+    const p = makeProblem({ Lo: 0, Ls: 20, blocks: [{ v: 1.5, x0: 9, xs: 11 }] })
+    const V0 = 1.5
+    for (const E of [0.5, 1, 2, 4]) {
+      const exact =
+        E < V0
+          ? 1 / (1 + (V0 * V0 * Math.sinh(Math.sqrt(2 * (V0 - E)) * 2) ** 2) / (4 * E * (V0 - E)))
+          : 1 / (1 + (V0 * V0 * Math.sin(Math.sqrt(2 * (E - V0)) * 2) ** 2) / (4 * E * (E - V0)))
+      const r = transmission(p, E)
+      expect(Math.abs(r.T - exact) / exact).toBeLessThan(2e-5)
+      expect(Math.abs(r.T + r.R - 1)).toBeLessThan(1e-10)
+    }
+  })
+  it('matches the delta-barrier formula T = 1 / (1 + m S² / 2E)', () => {
+    const p = makeProblem({ Lo: 0, Ls: 20, deltas: [{ s: 1, x: 10 }] })
+    for (const E of [0.5, 1, 3]) expect(Math.abs(transmission(p, E).T - 1 / (1 + 1 / (2 * E)))).toBeLessThan(1e-3)
+  })
+  it('lets everything through an empty region', () => {
+    const p = makeProblem({ Lo: 0, Ls: 20, blocks: [] })
+    expect(transmission(p, 2).T).toBeCloseTo(1, 10)
+  })
+})
+
+describe('delta spikes and ramps in the well', () => {
+  it('gives the delta-well ground state, tan(kL/2) = -k/(mS)', () => {
+    const p = makeProblem({ Lo: 0, Ls: 20, deltas: [{ s: 1, x: 10 }] })
+    expect(Math.abs(eigenvalue(p, 1, 1e-12) - 0.04097733443914405) / 0.0409773344).toBeLessThan(1e-4)
+    // odd states do not feel a spike at the node
+    expect(eigenvalue(p, 2, 1e-12)).toBeCloseTo((4 * Math.PI * Math.PI) / (2 * 400), 7)
+  })
+  it('samples a ramp linearly', () => {
+    expect(potentialAt(5, [{ v: 0, x0: 0, xs: 20, v2: 2 }], 0, 0)).toBeCloseTo(0.5, 12)
+  })
+})
+
+describe('Gaussian wave packet', () => {
+  it('is almost fully held by 60 levels of the empty well', () => {
+    const p = makeProblem({ Lo: 0, Ls: 20, blocks: [] })
+    const r = packetCoefficients(p, 10, 1, 1, 60, 1e-9)
+    expect(r.captured).toBeGreaterThan(0.9999)
+    const s = r.cRe.reduce((a, c, k) => a + c * c + r.cIm[k] * r.cIm[k], 0)
+    expect(s).toBeCloseTo(1, 12)
+  })
+})
+
+// Independent check: a finite-difference Hamiltonian, diagonalised by Sturm
+// bisection on its tridiagonal matrix, must give the same levels as Numerov.
+function fdLevels(problem, count) {
+  const { N, dx, mass, V } = problem
+  const n = N - 1
+  const off = -1 / (2 * mass * dx * dx)
+  const diag = new Float64Array(n)
+  for (let i = 0; i < n; i++) diag[i] = 1 / (mass * dx * dx) + V[i + 1]
+  const below = (x) => {
+    let c = 0
+    let q = diag[0] - x
+    if (q < 0) c++
+    for (let i = 1; i < n; i++) {
+      q = diag[i] - x - (off * off) / (q === 0 ? 1e-300 : q)
+      if (q < 0) c++
+    }
+    return c
+  }
+  const out = []
+  for (let k = 1; k <= count; k++) {
+    let lo = problem.vMin
+    let hi = problem.vMin + 1
+    while (below(hi) < k) hi *= 2
+    for (let it = 0; it < 80; it++) {
+      const mid = 0.5 * (lo + hi)
+      if (below(mid) >= k) hi = mid
+      else lo = mid
+    }
+    out.push(0.5 * (lo + hi))
+  }
+  return out
+}
+
+describe('finite-difference cross-check', () => {
+  for (const name of ['default', 'harmonic', 'doubleWell', 'ramp']) {
+    it(`agrees with Numerov for the ${name} preset`, () => {
+      const c = PRESETS[name]
+      const p = makeProblem({ Lo: c.Lo, Ls: c.Ls, blocks: c.blocks, deltas: c.deltas, periodic: c.periodic })
+      const fd = fdLevels(p, 6)
+      fd.forEach((E, k) => expect(Math.abs(E - eigenvalue(p, k + 1, 1e-12)) / E).toBeLessThan(1e-5))
+    })
+  }
 })

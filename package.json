@@ -1,6 +1,6 @@
 {
   "name": "@bayramkotan/qwell",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "The one-dimensional Schrödinger equation in an infinite well: eigenstates, potential barriers, tunnelling and energy bands — solver, CLI and the interactive web app",
   "author": "Bayram Kotan (https://bayramkotan.com)",
   "license": "MIT",
@@ -53,14 +53,16 @@
     "preview": "vite preview",
     "test": "vitest run",
     "golden": "node tools/make_golden.mjs",
+    "screens": "node tools/screenshots.mjs",
     "prepack": "npm run build:embed"
   },
   "devDependencies": {
     "@fontsource-variable/public-sans": "^5.1.1",
     "@fontsource/stix-two-text": "^5.1.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "playwright": "^1.57.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
     "vite": "^5.4.11",
     "vitest": "^2.1.8"
   }

@@ -2,7 +2,7 @@
 
 # Quantum
 
-**Tek boyutlu Schrödinger denklemi için etkileşimli çözücü:<br>sonsuz kuyular, potansiyel bariyerleri, tünelleme, enerji bantları ve zaman evrimi — tarayıcıda, masaüstünde ve komut satırında.**
+**Tek boyutlu Schrödinger denklemi için etkileşimli çözücü:<br>sonsuz kuyular, bariyerler, rampalar ve delta potansiyelleri, tünelleme, saçılma, enerji bantları, dalga paketleri ve zaman evrimi — tarayıcıda, masaüstünde ve komut satırında.**
 
 `pip install qwell` &nbsp;·&nbsp; `cargo install qwell` &nbsp;·&nbsp; `npm install -g @bayramkotan/qwell`
 
@@ -14,14 +14,14 @@
 
 [**Uygulamayı aç**](https://bayramkotan.github.io/quantum/) &nbsp;·&nbsp; [English README](https://github.com/bayramkotan/quantum/blob/main/README.md) &nbsp;·&nbsp; [Değişiklik günlüğü](https://github.com/bayramkotan/quantum/blob/main/CHANGELOG.md)
 
-<img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/screenshot-paper.png" alt="Quantum: basamak ve bariyer içeren kuyuda n = 14 özdurumu, kendi enerji seviyesinde çizilmiş; sağda seviye merdiveni" width="100%">
+<img src="https://bayramkotan.github.io/quantum/screens/screenshot-paper.png" alt="Quantum: basamak ve bariyer içeren kuyuda bir özdurum, kendi enerji seviyesinde çizilmiş; sağda seviye merdiveni" width="100%">
 
 </div>
 
 ---
 
 Quantum, iki sonsuz yüksek duvar arasına hapsolmuş bir parçacığın durağan hâllerini çizer; kuyunun
-içine istediğiniz kadar dikdörtgen potansiyel bloğu koyabilirsiniz. Bir enerji yazarsınız; program en
+içine istediğiniz kadar potansiyel bloğu (düz ya da doğrusal rampa), delta potansiyeli ya da elle çizilmiş bir profil koyabilirsiniz. Bir enerji yazarsınız; program en
 yakın özdurumu bulur, dalga fonksiyonu ψ(x)’i ve olasılık yoğunluğu |ψ(x)|²’yi kendi enerji seviyesinde
 çizer, tüm spektrumu grafiğin yanında listeler ve parçacığın ne kadarının klasik fiziğin “olamaz”
 dediği yerlerde bulunduğunu söyler.
@@ -89,13 +89,15 @@ sürümleri aynı komutları alır ve aynı metni yazar (sürüm iş akışı bu
 | `qwell table [N]` | ψ değerleri, 0–9999 ya da duvarın ötesi 10000–10199 (`--range`, `--from`, `--to`, `--step`) |
 | `qwell bands` | periyodik potansiyelde enerji bantları ve boşluklar |
 | `qwell tunnel` | her seviyenin yasak bölgede bulunma olasılığı |
+| `qwell scatter` | duvarlar kaldırılmışken geçiş T(E) ve yansıma R(E) (`--from`, `--to`, `--count`, `--out`) |
 | `qwell analytic` | sayısal seviyeler ile E_n = n²π²/(2mL²) yan yana |
 | `qwell evolve 1,2` | süperpozisyonun zaman evrimi: her adımda ⟨x⟩, Δx ve sol yarı olasılığı; `--out` \|Ψ(x,t)\|²'yi yazar |
+| `qwell evolve --packet X0:SIGMA:K0` | Gauss dalga paketinin zaman evrimi, ilk `--count` seviyeyle yazılır (varsayılan 40) |
 | `qwell export` | seviyeleri ya da durumları CSV veya JSON olarak yazar (`--what`, `--format`, `--out`) |
 | `qwell config new \| show \| check` | ayar dosyası oluşturur, gösterir ya da doğrular |
 | `qwell share` | aynı ayarları web uygulamasında açan bağlantı (`--open`) |
 | `qwell presets [show AD]` | hazır örnekler |
-| `qwell gui` / `qwell web` | masaüstü penceresi (Python) / tarayıcıda uygulama |
+| `qwell gui` / `qwell web` | masaüstü penceresi (Python) / tarayıcıda uygulama, üç sürümde de çevrimdışı |
 | `qwell update [--check]` | son sürüme günceller |
 | `qwell info` | sürüm ve kurulum bilgisi |
 | `qwell completion KABUK` | bash, zsh, fish ya da PowerShell için sekme tamamlama |
@@ -104,12 +106,13 @@ sürümleri aynı komutları alır ve aynı metni yazar (sürüm iş akışı bu
 Ayar seçenekleri hesap yapan her komutta geçerlidir:
 
 ```text
---preset AD          hazır örnek: default, empty, barrier, doubleWell, step, finiteWell, harmonic, kronig
+--preset AD          hazır örnek: default, empty, barrier, doubleWell, step, finiteWell, harmonic, kronig, ramp, delta
 --config DOSYA       web uygulamasının kaydettiği ayarlar (quantum-config.json)
 -E, --energy X       enerji E (varsayılan 4)
 --lo X, --ls X       kuyunun duvarları (varsayılan 0 ve 20)
 --mass N             kütle üssü, m = 10^N (varsayılan 0)
---block V:X0:XS      potansiyel bloğu; birden fazlası için tekrarlayın
+--block V:X0:XS[:V2] potansiyel bloğu, düz ya da V'den V2'ye rampa; birden fazlası için tekrarlayın
+--delta S:X          X noktasında S·δ(x − X) delta potansiyeli; birden fazlası için tekrarlayın
 --periodic           blok desenini kuyu boyunca tekrarlar
 --precision 1|2|3    ikiye bölme toleransı 1e-6, 1e-9, 1e-12
 --direction D        increase | decrease
@@ -118,12 +121,26 @@ Ayar seçenekleri hesap yapan her komutta geçerlidir:
 
 ```console
 $ qwell bands --preset kronig
-qwell 0.0.4 · Lo = 0, Ls = 20, m = 10^0, 2 blocks, periodic
+qwell 0.0.5 · Lo = 0, Ls = 20, m = 10^0, 2 blocks, periodic
   8 cells, so each band holds 8 levels
   band  levels  E min        E max        width        gap above
   1     1–8     0.424050133  0.894079606  0.470029473  0.9155563016
   2     9–16    1.809635908  3.527045322  1.717409414  0.8783558545
   3     17–24   4.405401176  7.752680336  3.34727916   —
+```
+
+```console
+$ qwell scatter --preset barrier --from 0.5 --to 3 --count 6
+qwell 0.0.5 · Lo = 0, Ls = 20, m = 10^0, 1 block
+  scattering: walls taken away, V = 0 outside [Lo, Ls], wave coming in from the left
+  at E = 1: T = 0.06329758582, R = 0.9367024142
+  E    T              R              T  0 ─────────── 1
+  0.5  0.01235401697  0.987645983
+  1    0.06329758582  0.9367024142   #
+  1.5  0.249999625    0.750000375    #####
+  2    0.6825524756   0.3174475244   ##############
+  2.5  0.9790920337   0.02090796627  ####################
+  3    0.9875987098   0.01240129021  ####################
 ```
 
 Web uygulamasında *Kaydet* ile kaydedilen dosya komut satırında olduğu gibi çalışır
@@ -164,6 +181,11 @@ const s = searchFrom(p, 4, 'increase', 1e-9)
 console.log(s.n, s.E, s.obs.forbidden)
 ```
 
+Rampalar, delta potansiyelleri, saçılma ve dalga paketleri üç kütüphanede de var: Python'da
+`make_problem(..., deltas=[{"s": 1, "x": 10}])`, `transmission(p, E)`, `scatter_sweep`, `packet_coefficients`;
+Rust'ta `Block::ramp`, `Problem::with_deltas`, `transmission`, `scatter_sweep`, `packet_coefficients`;
+JavaScript'te `deltas`, `transmission`, `scatterSweep`, `packetCoefficients`.
+
 ## Özellikler
 
 **Çözücü**
@@ -173,6 +195,10 @@ console.log(s.n, s.E, s.obs.forbidden)
 - Sabit enerji kipi (*Değişen: Phi(1)*), ψ’yi herhangi bir enerjide atar ve ψ(Ls)’nin sıfırlanıp sıfırlanmadığını bildirir.
 - 10⁻¹⁰’dan 10¹⁰’a kütle (ħ = 1), üç hassasiyet düzeyi, otomatik çözünürlük koruması.
 - Negatif enerji ve potansiyeller mutlak değerleriyle alınır.
+- Potansiyeller: düz bloklar, doğrusal rampalar (V'den V₂'ye), S·δ(x − x₀) delta potansiyelleri ya da grafiğin üzerine elle çizilen profil.
+- Saçılma kipi: duvarlar kaldırılır, T(E) ve R(E) aynı Numerov ızgarasıyla hesaplanır
+  (T + R = 1 yuvarlama düzeyinde; bariyer ve delta formülleriyle örtüşür).
+- Test takımında bağımsız bir sonlu fark Hamiltonyeniyle karşılaştırılır.
 
 **Sonucu görmek**
 - Enerji diyagramı görünümü: her ψₙ, ders kitaplarındaki gibi kendi seviyesinde; ya da ham ψ(x) görünümü.
@@ -185,27 +211,37 @@ console.log(s.n, s.E, s.obs.forbidden)
 **Zaman evrimi**
 - Seviyelere Shift ile tıklayıp süperpozisyon kurun, |Ψ(x, t)|² ve Re Ψ’yi oynatın: çift kuyuda
   parçacığın bariyerin içinden bir o yana bir bu yana tünellediğini izleyin.
+- Ya da bir Gauss dalga paketi (x₀, σ, k₀) başlatın; bariyere çarpıp bölünmesini ve yeniden toplanmasını izleyin.
 
 **Çalışırken**
-- Potansiyel blokları tabloda yerinde düzenlenir; Kronig–Penney enerji bantları dahil sekiz hazır örnek.
+- Potansiyel blokları ve deltalar tabloda yerinde düzenlenir; Kronig–Penney enerji bantları dahil on hazır örnek.
 - Ayarları JSON olarak kaydetme ve açma, kurulumu bağlantı olarak paylaşma, CSV (Excel’de açılır) ve PNG indirme.
 - Sanallaştırılmış tam ψ tablosu (0–9999 ve 10000–10199).
-- Türkçe ve İngilizce arayüz; *kâğıt* ve *kara tahta* temaları; telefonda da çalışır.
+- Türkçe ve İngilizce arayüz; *kâğıt* ve *kara tahta* temaları; telefonda ve çevrimdışı çalışır (kurulabilir web uygulaması).
+- Ağır hesaplar (spektrum, saçılma eğrileri, dalga paketleri) Web Worker'da yapılır, sayfa takılmaz.
 
 ## Görüntüler
 
 <table>
 <tr>
-<td width="50%"><img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/kronig-penney.png" alt="Kronig–Penney örgüsü: sekiz bariyer, en alt seviyeler sekizli bir bant oluşturur"></td>
-<td width="50%"><img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/double-well-evolution.png" alt="Çift kuyu: en alt üç seviyenin süperpozisyonu zamanla değişiyor"></td>
+<td width="50%"><img src="https://bayramkotan.github.io/quantum/screens/kronig-penney.png" alt="Kronig–Penney örgüsü: sekiz bariyer, en alt seviyeler sekizli bir bant oluşturur"></td>
+<td width="50%"><img src="https://bayramkotan.github.io/quantum/screens/wave-packet.png" alt="Tek bariyere çarpmış bir Gauss dalga paketi"></td>
 </tr>
 <tr>
 <td><b>Kronig–Penney.</b> Sekiz özdeş bariyer kuyu boyunca tekrarlanır; seviyeler sekizli bantlarda toplanır — katılardaki bant yapısının tek boyutlu kökeni.</td>
-<td><b>Çift kuyu, zaman evrimi.</b> En alt iki durum neredeyse dejeneredir. Süperpozisyonları bariyerin içinden bir kuyudan ötekine geçer.</td>
+<td><b>Dalga paketi.</b> Bariyere gönderilen Gauss paketi geçen ve yansıyan iki parçaya bölünür, sonra duvarlar arasında gidip gelir.</td>
+</tr>
+<tr>
+<td><img src="https://bayramkotan.github.io/quantum/screens/delta-ramp.png" alt="Ortasında delta potansiyeli olan doğrusal rampa"></td>
+<td><img src="https://bayramkotan.github.io/quantum/screens/scattering.png" alt="Tek bariyerin enerjiye göre geçiş ve yansıma oranı"></td>
+</tr>
+<tr>
+<td><b>Rampa ve delta.</b> Ortasında δ potansiyeli olan doğrusal potansiyel; ok deltayı ve şiddetini gösterir.</td>
+<td><b>Saçılma.</b> Duvarlar kaldırılmışken tek bariyerin T(E) ve R(E) eğrileri; noktalı çizgi seçilen enerjidir.</td>
 </tr>
 </table>
 
-<img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/screenshot-board.png" alt="Kara tahta teması, İngilizce arayüz: basamaklı harmonik potansiyel ve on iki seviyenin tamamı" width="100%">
+<img src="https://bayramkotan.github.io/quantum/screens/screenshot-board.png" alt="Kara tahta teması, İngilizce arayüz: basamaklı harmonik potansiyel ve on iki seviyenin tamamı" width="100%">
 
 <sub>Kara tahta teması, İngilizce arayüz: basamaklı harmonik potansiyel, tüm seviyeler çizili. Seviyeler, kuantum harmonik osilatördeki gibi neredeyse eşit aralıklıdır.</sub>
 
@@ -221,7 +257,7 @@ sonsuz duvarlar arasındadır, dolayısıyla
 $$\psi(L_o) = \psi(L_s) = 0 .$$
 
 Kuyunun içinde $V(x)$, eklediğiniz bloklar dışında sıfırdır. Her bloğun bir yüksekliği $V$ ve bir
-aralığı $[X_0, X_s)$ vardır; bloklar çakışırsa, orijinal programdaki gibi listedeki ilk blok geçerlidir.
+aralığı $[X_0, X_s)$ vardır ya da blok bu aralıkta $V$'den $V_2$'ye doğrusal yükselir; bloklar çakışırsa, orijinal programdaki gibi listedeki ilk blok geçerlidir.
 *Periyodik tekrarla* açıkken $L_o$’dan son bloğun sağ kenarına kadar olan desen tüm kuyuyu kaplar.
 
 Boş kuyu için çözüm kapalı biçimde bilinir:
@@ -237,6 +273,21 @@ bölgede bulunma* değeri
 $$P_{V>E} = \int_{V(x) > E} |\psi(x)|^2\,dx$$
 
 olarak hesaplanır: aynı enerjideki klasik bir parçacığın asla bulunamayacağı yerlerdeki pay.
+
+Bir delta potansiyeli $S\,\delta(x - x_0)$, eğimde $\psi'(x_0^+) - \psi'(x_0^-) = 2mS\,\psi(x_0)/\hbar^2$ sıçraması yaratır.
+
+**Saçılma.** Duvarlar kaldırılıp $[L_o, L_s]$ dışında $V = 0$ alındığında soldan $e^{ikx}$ dalgası gelir.
+Çözücü yalnız geçen dalgadan başlayarak sağdan sola integral alır ve solda sonucu gelen ve yansıyan
+parçalara ayırır, $\psi = A e^{ikx} + B e^{-ikx}$. Böylece $T = 1/|A|^2$, $R = |B|^2/|A|^2$ olur.
+Yüksekliği $V_0$, genişliği $a$ olan dikdörtgen bariyerde, tepenin altında
+
+$$T = \left[1 + \frac{V_0^2 \sinh^2(\kappa a)}{4E(V_0 - E)}\right]^{-1},$$
+
+delta için $T = [1 + mS^2/(2\hbar^2E)]^{-1}$; testler ikisini de denetler.
+
+**Dalga paketleri.** $\Psi(x, 0) \propto e^{-(x - x_0)^2/4\sigma^2} e^{ik_0x}$ ilk 40 özduruma izdüşürülür,
+$c_n = \int \psi_n \Psi\,dx$, ve $\Psi(x,t) = \sum_n c_n \psi_n(x) e^{-iE_nt/\hbar}$ olarak ilerler. Boş
+kuyuda paket $T_{rev} = 2\pi\hbar/E_1$ sonra bütün olarak geri döner.
 
 ## Çözücü nasıl çalışır
 
@@ -327,6 +378,8 @@ döşemeyi denetler. Her sürümde, hiçbir şey yayınlanmadan önce çalışı
 | Sonlu kare kuyu | Kenarların altında bağlı durumlar, kuyu duvarlarına uzanan kuyruklar |
 | Harmonik basamak yaklaşımı | $\tfrac12 m\omega^2 x^2$’deki gibi neredeyse eşit aralıklı seviyeler |
 | Kronig–Penney | Boşluklarla ayrılmış sekizer seviyelik izinli bantlar |
+| Doğrusal rampa | Enerji arttıkça seviyeler sıklaşır; düzgün alandaki parçacığın Airy durumları gibi |
+| Ortada delta | Çift durumlar delta tarafından yukarı itilir; deltada düğümü olan tek durumlar onu hissetmez |
 
 ## Dosyalar, bağlantılar ve kısayollar
 
@@ -375,24 +428,28 @@ npm test                    # JavaScript çözücü, golden veri ve CLI (Vitest)
 pip install -e ".[dev]" && python -m pytest -q    # Python sürümü
 cargo test                  # Rust sürümü
 npm run golden              # tests/golden.json'ı JavaScript çözücüden yeniden yazar
+npm run build && npm run screens   # README görüntüleri, derlenmiş siteden (Playwright)
 cargo build --release && node tools/cli_parity.mjs   # üç sürümde aynı çıktı
 ```
 
 ```
 quantum/
 ├── src/
-│   ├── physics/solver.js        çözücü: Numerov, düğüm sayımı, özdurumlar, gözlenebilirler
-│   ├── components/              Plot, Ladder, PotentialTable, PhiTable (web uygulaması)
-│   ├── lib/io.js · presets.js · i18n.js · App.jsx · styles.css
+│   ├── physics/solver.js        çözücü: Numerov, düğüm sayımı, özdurumlar, gözlenebilirler, saçılma, paketler
+│   ├── physics/jobs.js · worker.js   Web Worker'daki ağır hesaplar
+│   ├── components/              Plot, Ladder, PotentialTable, PhiTable, ScatterChart (web uygulaması)
+│   ├── lib/io.js · useJob.js · presets.js · i18n.js · App.jsx · styles.css
 │   └── qwell/                   Python sürümü: solver.py, cli.py, fmt.py, gui.py, server.py, presets.py, config.py
 ├── js/                          Node sürümü: qwell.js (kütüphane), commands.js + cli.js (CLI)
 ├── rust/                        Rust sürümü: lib.rs (kütüphane + testler), cli.rs + fmt.rs (CLI), main.rs + qw.rs (qwell, qw)
+├── build.rs                     web/ varsa Rust programının içine gömer
 ├── tests/
 │   ├── golden.json              üç sürümün ortak referans sonuçları
 │   ├── solver.test.js · golden.test.js
 │   └── test_core.py
 ├── packaging/                   PyInstaller masaüstü derlemesi
-├── tools/make_golden.mjs · cli_parity.mjs
+├── public/                      simgeler, manifest ve service worker (çevrimdışı kullanım)
+├── tools/make_golden.mjs · cli_parity.mjs · screenshots.mjs
 ├── package.json · pyproject.toml · Cargo.toml
 └── .github/workflows/release.yml
 ```
@@ -407,8 +464,8 @@ gh workflow run release.yml -f version=vX.Y.Z -f title="kısa başlık"
 ```
 
 Koşu, `src/qwell/__init__.py`, `package.json` ve `Cargo.toml` dosyalarındaki sürümün aynı olduğunu
-denetler; JavaScript, Python ve Rust testlerini ve komut satırı eşlik denetimini çalıştırır; web uygulamasını derleyip GitHub Pages'e
-yayınlar; Windows, Linux ve macOS için taşınabilir masaüstü uygulamalarını derler; GitHub Release'i
+denetler; JavaScript, Python ve Rust testlerini ve komut satırı eşlik denetimini çalıştırır; web uygulamasını derler, README görüntülerini
+ondan çeker ve ikisini GitHub Pages'e yayınlar; Windows, Linux ve macOS için taşınabilir masaüstü uygulamalarını derler; GitHub Release'i
 oluşturur ve Trusted Publishing ile PyPI, npm ve crates.io'ya yayınlar. Bir registry'de zaten bulunan
 sürüm atlanır; derlenemeyen bir masaüstü platformu sürümü düşürmez, sürümün dışında bırakılır.
 

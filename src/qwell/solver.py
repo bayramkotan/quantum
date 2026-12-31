@@ -7,7 +7,7 @@ A line-by-line port of ``src/physics/solver.js`` (the web app and the npm packag
 checked against ``tests/golden.json`` so that all editions give the same numbers.
 
 The particle is confined by infinite walls at Lo and Ls (ψ(Lo) = ψ(Ls) = 0) and may
-see rectangular potential blocks. The grid has 10 000 steps across the well plus
+see potential blocks (flat, or linear ramps from v to v2) and delta spikes. The grid has 10 000 steps across the well plus
 200 points past Ls. Integration is Numerov; eigenvalues come from Sturm node
 counting and bisection, so no level is ever skipped.
 """
@@ -34,11 +34,29 @@ PRECISION = {
 
 @dataclass(frozen=True)
 class Block:
-    """A rectangular potential block of height ``v`` on [x0, xs)."""
+    """A potential block on [x0, xs): flat at ``v``, or a ramp from ``v`` to ``v2``."""
 
     v: float
     x0: float
     xs: float
+    v2: Optional[float] = None
+
+    def as_dict(self) -> dict:
+        d = {"v": self.v, "x0": self.x0, "xs": self.xs}
+        if self.v2 is not None:
+            d["v2"] = self.v2
+        return d
+
+
+@dataclass(frozen=True)
+class Delta:
+    """A delta spike ``s``·δ(x − ``x``)."""
+
+    s: float
+    x: float
+
+    def as_dict(self) -> dict:
+        return {"s": self.s, "x": self.x}
 
 
 @dataclass
@@ -55,6 +73,7 @@ class Problem:
     v_max: float
     blocks: list
     period: float
+    deltas: list = field(default_factory=list)
 
 
 @dataclass
@@ -99,9 +118,22 @@ def _as_block(b) -> Block:
     if isinstance(b, Block):
         return b
     if isinstance(b, dict):
-        return Block(float(b["v"]), float(b["x0"]), float(b["xs"]))
+        v2 = b.get("v2")
+        return Block(float(b["v"]), float(b["x0"]), float(b["xs"]), None if v2 is None else float(v2))
+    if len(b) == 4:
+        v, x0, xs, v2 = b
+        return Block(float(v), float(x0), float(xs), float(v2))
     v, x0, xs = b
     return Block(float(v), float(x0), float(xs))
+
+
+def _as_delta(d) -> Delta:
+    if isinstance(d, Delta):
+        return d
+    if isinstance(d, dict):
+        return Delta(float(d["s"]), float(d["x"]))
+    s, x = d
+    return Delta(float(s), float(x))
 
 
 def potential_at(x: float, blocks: Iterable[Block], Lo: float, period: float) -> float:
@@ -111,7 +143,9 @@ def potential_at(x: float, blocks: Iterable[Block], Lo: float, period: float) ->
         xx = Lo + math.fmod(math.fmod(x - Lo, period) + period, period)
     for b in blocks:
         if b.x0 <= xx < b.xs:
-            return b.v
+            if b.v2 is None:
+                return b.v
+            return b.v + ((b.v2 - b.v) * (xx - b.x0)) / (b.xs - b.x0)
     return 0.0
 
 
@@ -122,7 +156,7 @@ def period_of(blocks: list, Lo: float) -> float:
     return max(b.xs for b in blocks) - Lo
 
 
-def make_problem(Lo: float, Ls: float, blocks=(), mass_exponent: float = 0, periodic: bool = False) -> Problem:
+def make_problem(Lo: float, Ls: float, blocks=(), mass_exponent: float = 0, periodic: bool = False, deltas=()) -> Problem:
     """Grid, sampled potential and step size — everything that does not depend on E."""
     if not (Ls > Lo):
         raise ValueError("Ls must be greater than Lo")
@@ -134,7 +168,8 @@ def make_problem(Lo: float, Ls: float, blocks=(), mass_exponent: float = 0, peri
     for raw in blocks:
         b = _as_block(raw)
         if all(math.isfinite(t) for t in (b.v, b.x0, b.xs)) and b.xs > b.x0:
-            clean.append(Block(abs(b.v), b.x0, b.xs))
+            ramp = b.v2 is not None and math.isfinite(b.v2)
+            clean.append(Block(abs(b.v), b.x0, b.xs, abs(b.v2) if ramp else None))
     period = period_of(clean, Lo) if periodic else 0.0
     V = [0.0] * (total + 1)
     v_min = math.inf
@@ -147,7 +182,17 @@ def make_problem(Lo: float, Ls: float, blocks=(), mass_exponent: float = 0, peri
                 v_min = v
             if v > v_max:
                 v_max = v
-    return Problem(Lo, Ls, Ls - Lo, N, total, dx, mass, V, v_min, v_max, clean, period)
+    # A delta spike S·δ(x − X) sits on the nearest grid point as S/dx (left out of v_min/v_max).
+    spikes = []
+    for raw in deltas:
+        d = _as_delta(raw)
+        if math.isfinite(d.s) and math.isfinite(d.x):
+            spikes.append(Delta(abs(d.s), d.x))
+    for d in spikes:
+        i = int(math.floor((d.x - Lo) / dx + 0.5))
+        if 0 < i < N:
+            V[i] += d.s / dx
+    return Problem(Lo, Ls, Ls - Lo, N, total, dx, mass, V, v_min, v_max, clean, period, spikes)
 
 
 def shoot(problem: Problem, E: float, phi1: float = 1e-5):
@@ -298,4 +343,102 @@ def spectrum(problem: Problem, count: int, tol: float = 1e-9, must_include: int 
 
 
 def is_empty_well(problem: Problem) -> bool:
-    return all(b.v == 0 for b in problem.blocks)
+    return all(b.v == 0 and not b.v2 for b in problem.blocks) and not problem.deltas
+
+
+def transmission(problem: Problem, E: float) -> dict:
+    """Scattering with the walls taken away (V = 0 outside [Lo, Ls]); T + R = 1."""
+    N, dx, mass, V = problem.N, problem.dx, problem.mass, problem.V
+    if not (E > 0):
+        return {"E": E, "T": 0.0, "R": 1.0}
+    h2 = (dx * dx) / 12
+    f0 = 1 + h2 * 2 * mass * E
+    c = (12 - 10 * f0) / f0 / 2
+    if not (c > -1):
+        return {"E": E, "T": math.nan, "R": math.nan}
+    q = math.acos(min(1.0, c))
+
+    def f(j):
+        return 1 + h2 * 2 * mass * (E - (0.0 if j < 0 or j > N else V[j]))
+
+    a_re = math.cos(q * (N + 2))
+    a_im = math.sin(q * (N + 2))
+    b_re = math.cos(q * (N + 1))
+    b_im = math.sin(q * (N + 1))
+    log_scale = 0.0
+    f_a = f(N + 2)
+    f_b = f(N + 1)
+    for j in range(N + 1, -2, -1):
+        f_c = f(j - 1)
+        k = 12 - 10 * f_b
+        c_re = (k * b_re - f_a * a_re) / f_c
+        c_im = (k * b_im - f_a * a_im) / f_c
+        a_re, a_im = b_re, b_im
+        b_re, b_im = c_re, c_im
+        f_a, f_b = f_b, f_c
+        if max(abs(b_re), abs(b_im)) > _RESCALE_LIMIT:
+            a_re *= _RESCALE_FACTOR
+            a_im *= _RESCALE_FACTOR
+            b_re *= _RESCALE_FACTOR
+            b_im *= _RESCALE_FACTOR
+            log_scale += math.log(_RESCALE_LIMIT)
+
+    def mul(r1, i1, r2, i2):
+        return r1 * r2 - i1 * i2, r1 * i2 + i1 * r2
+
+    u1r, u1i = mul(a_re, a_im, math.cos(-q), math.sin(-q))
+    u2r, u2i = mul(b_re, b_im, math.cos(-2 * q), math.sin(-2 * q))
+    dr, di = math.cos(-2 * q) - math.cos(-4 * q), math.sin(-2 * q) - math.sin(-4 * q)
+    nr = u1r - u2r
+    ni = u1i - u2i
+    den = dr * dr + di * di
+    Ar = (nr * dr + ni * di) / den
+    Ai = (ni * dr - nr * di) / den
+    e2r, e2i = mul(Ar, Ai, math.cos(-2 * q), math.sin(-2 * q))
+    Br = u1r - e2r
+    Bi = u1i - e2i
+    A2 = Ar * Ar + Ai * Ai
+    T = math.exp(-math.log(A2) - 2 * log_scale)
+    R = (Br * Br + Bi * Bi) / A2
+    return {"E": E, "T": T, "R": R}
+
+
+def scatter_sweep(problem: Problem, e_from: float, e_to: float, count: int) -> list:
+    """T(E) and R(E) on ``count`` evenly spaced energies."""
+    return [transmission(problem, e_from if count == 1 else e_from + ((e_to - e_from) * k) / (count - 1)) for k in range(count)]
+
+
+def packet_coefficients(problem: Problem, x0: float, sigma: float, k0: float, count: int, tol: float = 1e-9):
+    """Gaussian packet exp(−(x−x0)²/(4σ²))·e^{i k0 x} in the first ``count`` eigenstates.
+
+    Returns (states, c_re, c_im, captured): coefficients normalised over the kept
+    states and the fraction of the packet they hold.
+    """
+    N, dx, Lo = problem.N, problem.dx, problem.Lo
+    top = min(count, max_resolvable_level(problem))
+    g_re = [0.0] * (N + 1)
+    g_im = [0.0] * (N + 1)
+    g_norm = 0.0
+    for i in range(N + 1):
+        x = Lo + i * dx
+        a = math.exp(-((x - x0) * (x - x0)) / (4 * sigma * sigma))
+        g_re[i] = a * math.cos(k0 * x)
+        g_im[i] = a * math.sin(k0 * x)
+        w = 0.5 if i == 0 or i == N else 1.0
+        g_norm += w * (g_re[i] * g_re[i] + g_im[i] * g_im[i]) * dx
+    states, c_re, c_im = [], [], []
+    kept = 0.0
+    for n in range(1, top + 1):
+        st = eigenstate(problem, n, tol)
+        sr = si = 0.0
+        psi = st.psi
+        for i in range(N + 1):
+            w = (0.5 if i == 0 or i == N else 1.0) * dx
+            sr += w * psi[i] * g_re[i]
+            si += w * psi[i] * g_im[i]
+        states.append(st)
+        c_re.append(sr)
+        c_im.append(si)
+        kept += sr * sr + si * si
+    scale = 1 / math.sqrt(kept) if kept > 0 else 0.0
+    return states, [v * scale for v in c_re], [v * scale for v in c_im], (kept / g_norm if g_norm > 0 else 0.0)

@@ -7,8 +7,8 @@
 //! A line-by-line port of `src/physics/solver.js` (the web app and the npm package),
 //! tested against `tests/golden.json` so that every edition gives the same numbers.
 //!
-//! The particle is confined by infinite walls at `lo` and `ls` and may see rectangular
-//! potential blocks. The grid has 10 000 steps across the well plus 200 points past
+//! The particle is confined by infinite walls at `lo` and `ls` and may see potential
+//! blocks (flat, or linear ramps from `v` to `v2`) and delta spikes. The grid has 10 000 steps across the well plus 200 points past
 //! `ls`. Integration is Numerov; eigenvalues come from Sturm node counting and
 //! bisection, so no level is ever skipped.
 //!
@@ -40,18 +40,37 @@ pub fn precision(level: u8) -> Option<(i32, f64)> {
     }
 }
 
-/// A rectangular potential block of height `v` on [x0, xs).
+/// A potential block on [x0, xs): flat at `v`, or a ramp from `v` to `v2`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Block {
     pub v: f64,
     pub x0: f64,
     pub xs: f64,
+    pub v2: Option<f64>,
 }
 
 impl Block {
     pub fn new(v: f64, x0: f64, xs: f64) -> Self {
-        Block { v, x0, xs }
+        Block { v, x0, xs, v2: None }
     }
+    pub fn ramp(v: f64, x0: f64, xs: f64, v2: f64) -> Self {
+        Block { v, x0, xs, v2: Some(v2) }
+    }
+}
+
+/// A delta spike `s`·δ(x − `x`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Delta {
+    pub s: f64,
+    pub x: f64,
+}
+
+/// Transmitted and reflected fractions at one energy (walls taken away).
+#[derive(Clone, Copy, Debug)]
+pub struct Scatter {
+    pub e: f64,
+    pub t: f64,
+    pub r: f64,
 }
 
 /// Grid, sampled potential and step size — everything that does not depend on E.
@@ -69,6 +88,7 @@ pub struct Problem {
     pub v_max: f64,
     pub blocks: Vec<Block>,
     pub period: f64,
+    pub deltas: Vec<Delta>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -115,7 +135,10 @@ pub fn potential_at(x: f64, blocks: &[Block], lo: f64, period: f64) -> f64 {
     }
     for b in blocks {
         if xx >= b.x0 && xx < b.xs {
-            return b.v;
+            return match b.v2 {
+                None => b.v,
+                Some(v2) => b.v + ((v2 - b.v) * (xx - b.x0)) / (b.xs - b.x0),
+            };
         }
     }
     0.0
@@ -131,6 +154,12 @@ pub fn period_of(blocks: &[Block], lo: f64) -> f64 {
 
 impl Problem {
     pub fn new(lo: f64, ls: f64, blocks: &[Block], mass_exponent: f64, periodic: bool) -> Result<Self, String> {
+        Problem::with_deltas(lo, ls, blocks, &[], mass_exponent, periodic)
+    }
+
+    /// Like `new`, with delta spikes. Each sits on the nearest grid point as S/dx
+    /// and is left out of `v_min` / `v_max`.
+    pub fn with_deltas(lo: f64, ls: f64, blocks: &[Block], deltas: &[Delta], mass_exponent: f64, periodic: bool) -> Result<Self, String> {
         if !(ls > lo) {
             return Err("Ls must be greater than Lo".into());
         }
@@ -141,7 +170,10 @@ impl Problem {
         let clean: Vec<Block> = blocks
             .iter()
             .filter(|b| b.v.is_finite() && b.x0.is_finite() && b.xs.is_finite() && b.xs > b.x0)
-            .map(|b| Block::new(b.v.abs(), b.x0, b.xs))
+            .map(|b| match b.v2 {
+                Some(v2) if v2.is_finite() => Block::ramp(b.v.abs(), b.x0, b.xs, v2.abs()),
+                _ => Block::new(b.v.abs(), b.x0, b.xs),
+            })
             .collect();
         let period = if periodic { period_of(&clean, lo) } else { 0.0 };
         let mut v = vec![0.0; total + 1];
@@ -155,11 +187,22 @@ impl Problem {
                 v_max = v_max.max(val);
             }
         }
-        Ok(Problem { lo, ls, l: ls - lo, n, total, dx, mass, v, v_min, v_max, blocks: clean, period })
+        let spikes: Vec<Delta> = deltas
+            .iter()
+            .filter(|d| d.s.is_finite() && d.x.is_finite())
+            .map(|d| Delta { s: d.s.abs(), x: d.x })
+            .collect();
+        for d in &spikes {
+            let i = ((d.x - lo) / dx + 0.5).floor();
+            if i > 0.0 && i < n as f64 {
+                v[i as usize] += d.s / dx;
+            }
+        }
+        Ok(Problem { lo, ls, l: ls - lo, n, total, dx, mass, v, v_min, v_max, blocks: clean, period, deltas: spikes })
     }
 
     pub fn is_empty_well(&self) -> bool {
-        self.blocks.iter().all(|b| b.v == 0.0)
+        self.blocks.iter().all(|b| b.v == 0.0 && b.v2.unwrap_or(0.0) == 0.0) && self.deltas.is_empty()
     }
 
     fn first_level_guess(&self) -> f64 {
@@ -321,6 +364,118 @@ pub fn spectrum(p: &Problem, count: usize, tol: f64, must_include: usize) -> Vec
     (1..=top).map(|n| (n, eigenvalue(p, n, tol))).collect()
 }
 
+/// Scattering with the walls taken away (V = 0 outside [Lo, Ls]); T + R = 1.
+pub fn transmission(p: &Problem, e: f64) -> Scatter {
+    let n = p.n as i64;
+    if !(e > 0.0) {
+        return Scatter { e, t: 0.0, r: 1.0 };
+    }
+    let h2 = (p.dx * p.dx) / 12.0;
+    let f0 = 1.0 + h2 * 2.0 * p.mass * e;
+    let c = (12.0 - 10.0 * f0) / f0 / 2.0;
+    if !(c > -1.0) {
+        return Scatter { e, t: f64::NAN, r: f64::NAN };
+    }
+    let q = c.min(1.0).acos();
+    let f = |j: i64| 1.0 + h2 * 2.0 * p.mass * (e - if j < 0 || j > n { 0.0 } else { p.v[j as usize] });
+    let (mut a_re, mut a_im) = ((q * (n + 2) as f64).cos(), (q * (n + 2) as f64).sin());
+    let (mut b_re, mut b_im) = ((q * (n + 1) as f64).cos(), (q * (n + 1) as f64).sin());
+    let mut log_scale = 0.0;
+    let mut f_a = f(n + 2);
+    let mut f_b = f(n + 1);
+    let mut j = n + 1;
+    while j > -2 {
+        let f_c = f(j - 1);
+        let k = 12.0 - 10.0 * f_b;
+        let c_re = (k * b_re - f_a * a_re) / f_c;
+        let c_im = (k * b_im - f_a * a_im) / f_c;
+        a_re = b_re;
+        a_im = b_im;
+        b_re = c_re;
+        b_im = c_im;
+        f_a = f_b;
+        f_b = f_c;
+        if b_re.abs().max(b_im.abs()) > RESCALE_LIMIT {
+            a_re *= RESCALE_FACTOR;
+            a_im *= RESCALE_FACTOR;
+            b_re *= RESCALE_FACTOR;
+            b_im *= RESCALE_FACTOR;
+            log_scale += RESCALE_LIMIT.ln();
+        }
+        j -= 1;
+    }
+    let mul = |r1: f64, i1: f64, r2: f64, i2: f64| (r1 * r2 - i1 * i2, r1 * i2 + i1 * r2);
+    let (u1r, u1i) = mul(a_re, a_im, (-q).cos(), (-q).sin());
+    let (u2r, u2i) = mul(b_re, b_im, (-2.0 * q).cos(), (-2.0 * q).sin());
+    let (dr, di) = ((-2.0 * q).cos() - (-4.0 * q).cos(), (-2.0 * q).sin() - (-4.0 * q).sin());
+    let nr = u1r - u2r;
+    let ni = u1i - u2i;
+    let den = dr * dr + di * di;
+    let ar = (nr * dr + ni * di) / den;
+    let ai = (ni * dr - nr * di) / den;
+    let (e2r, e2i) = mul(ar, ai, (-2.0 * q).cos(), (-2.0 * q).sin());
+    let br = u1r - e2r;
+    let bi = u1i - e2i;
+    let a2 = ar * ar + ai * ai;
+    let t = (-a2.ln() - 2.0 * log_scale).exp();
+    let r = (br * br + bi * bi) / a2;
+    Scatter { e, t, r }
+}
+
+/// T(E) and R(E) on `count` evenly spaced energies from `from` to `to`.
+pub fn scatter_sweep(p: &Problem, from: f64, to: f64, count: usize) -> Vec<Scatter> {
+    (0..count)
+        .map(|k| transmission(p, if count == 1 { from } else { from + ((to - from) * k as f64) / (count - 1) as f64 }))
+        .collect()
+}
+
+/// A Gaussian packet written in eigenstates: the states, the complex
+/// coefficients (normalised over the states kept) and the fraction kept.
+pub struct Packet {
+    pub states: Vec<State>,
+    pub c_re: Vec<f64>,
+    pub c_im: Vec<f64>,
+    pub captured: f64,
+}
+
+/// Gaussian packet exp(−(x−x0)²/(4σ²))·e^{i k0 x} in the first `count` eigenstates.
+pub fn packet_coefficients(p: &Problem, x0: f64, sigma: f64, k0: f64, count: usize, tol: f64) -> Packet {
+    let top = count.min(max_resolvable_level(p));
+    let mut g_re = vec![0.0; p.n + 1];
+    let mut g_im = vec![0.0; p.n + 1];
+    let mut g_norm = 0.0;
+    for i in 0..=p.n {
+        let x = p.lo + i as f64 * p.dx;
+        let a = (-((x - x0) * (x - x0)) / (4.0 * sigma * sigma)).exp();
+        g_re[i] = a * (k0 * x).cos();
+        g_im[i] = a * (k0 * x).sin();
+        let w = if i == 0 || i == p.n { 0.5 } else { 1.0 };
+        g_norm += w * (g_re[i] * g_re[i] + g_im[i] * g_im[i]) * p.dx;
+    }
+    let (mut states, mut c_re, mut c_im) = (Vec::new(), Vec::new(), Vec::new());
+    let mut kept = 0.0;
+    for lvl in 1..=top {
+        let st = eigenstate(p, lvl, tol);
+        let (mut sr, mut si) = (0.0, 0.0);
+        for i in 0..=p.n {
+            let w = (if i == 0 || i == p.n { 0.5 } else { 1.0 }) * p.dx;
+            sr += w * st.psi[i] * g_re[i];
+            si += w * st.psi[i] * g_im[i];
+        }
+        states.push(st);
+        c_re.push(sr);
+        c_im.push(si);
+        kept += sr * sr + si * si;
+    }
+    let scale = if kept > 0.0 { 1.0 / kept.sqrt() } else { 0.0 };
+    Packet {
+        states,
+        c_re: c_re.iter().map(|v| v * scale).collect(),
+        c_im: c_im.iter().map(|v| v * scale).collect(),
+        captured: if g_norm > 0.0 { kept / g_norm } else { 0.0 },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -425,6 +580,21 @@ mod tests {
             let e = eigenstate(&p, n, 1e-12).energy;
             assert!((e - analytic_level(&p, n)).abs() / analytic_level(&p, n) < 1e-6);
         }
+    }
+
+    #[test]
+    fn barrier_transmission_matches_formula() {
+        let p = Problem::new(0.0, 20.0, &[Block::new(1.5, 9.0, 11.0)], 0.0, false).unwrap();
+        let s = transmission(&p, 1.0);
+        let exact = 1.0 / (1.0 + 2.25 * 2.0f64.sinh().powi(2) / 2.0);
+        assert!((s.t - exact).abs() / exact < 2e-5);
+        assert!((s.t + s.r - 1.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn delta_well_ground_state() {
+        let p = Problem::with_deltas(0.0, 20.0, &[], &[Delta { s: 1.0, x: 10.0 }], 0.0, false).unwrap();
+        assert!((eigenvalue(&p, 1, 1e-12) - 0.04097733443914405).abs() / 0.0409773344 < 1e-4);
     }
 
     #[test]

@@ -71,6 +71,16 @@ jobs:
         run: |
           npm run build
           npm run build:embed
+      # README pictures are taken from this build and published with the site (screens/)
+      - name: Screenshots of this version
+        continue-on-error: true
+        run: |
+          mkdir -p dist/screens
+          cp docs/*.png dist/screens/
+          npx playwright install --with-deps chromium
+          node tools/screenshots.mjs dist/screens
+      - name: Web app archive
+        run: |
           mkdir -p out
           (cd dist && zip -qr "../out/qwell-web-${VERSION}.zip" .)
       - uses: actions/upload-pages-artifact@v4
@@ -207,12 +217,17 @@ jobs:
           fi
 
   crates:
-    needs: test
+    needs: web
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.version }}
+      # the web app goes inside the crate, so `qwell web` works offline
+      - uses: actions/download-artifact@v6
+        with:
+          name: embedded-web
+          path: web
       - name: Already on crates.io?
         id: check
         run: |

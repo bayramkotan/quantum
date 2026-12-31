@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 
 export const PLOT_HEIGHT = 460
+export const DRAW_SLICES = 100
 export const PAD = { top: 20, bottom: 40, left: 74, right: 24 }
 const WALL = 12
 
@@ -66,9 +67,11 @@ function hatchPattern(ctx, color, spacing, dpr, dense = false) {
 }
 
 const Plot = forwardRef(function Plot(
-  { problem, state, others, evolution, config, yMin, yMax, theme, strings },
+  { problem, state, others, evolution, config, yMin, yMax, theme, strings, drawing, onDraw },
   ref,
 ) {
+  const [draft, setDraft] = useState(null)
+  const lastSlice = useRef(null)
   const wrapRef = useRef(null)
   const canvasRef = useRef(null)
   const [width, setWidth] = useState(800)
@@ -171,6 +174,9 @@ const Plot = forwardRef(function Plot(
     const baseY = vToY(0)
     ctx.save()
     ctx.beginPath()
+    ctx.rect(x0, yTop, x1 - x0, yBot - yTop)
+    ctx.clip()
+    ctx.beginPath()
     ctx.moveTo(toX(Lo), baseY)
     let prevV = V[0]
     ctx.lineTo(toX(Lo), vToY(prevV))
@@ -191,6 +197,34 @@ const Plot = forwardRef(function Plot(
     ctx.lineWidth = 1.6
     ctx.stroke()
     ctx.restore()
+
+    // Delta spikes: an arrow up to the top of the plot, labelled with the strength
+    if (problem.deltas && problem.deltas.length) {
+      ctx.save()
+      ctx.strokeStyle = col.ink
+      ctx.fillStyle = col.ink
+      ctx.lineWidth = 1.6
+      ctx.font = `italic 13px ${col.font}`
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'top'
+      for (const d of problem.deltas) {
+        if (!(d.x > Lo && d.x < Ls)) continue
+        const px = Math.round(toX(d.x)) + 0.5
+        const tip = yTop + 6
+        ctx.beginPath()
+        ctx.moveTo(px, baseY)
+        ctx.lineTo(px, tip + 7)
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.moveTo(px, tip)
+        ctx.lineTo(px - 4.5, tip + 9)
+        ctx.lineTo(px + 4.5, tip + 9)
+        ctx.closePath()
+        ctx.fill()
+        ctx.fillText(`${fmt(d.s, 3)} δ`, px + 6, tip + 2)
+      }
+      ctx.restore()
+    }
 
     // Infinite walls
     ctx.fillStyle = hatchPattern(ctx, col.ink, 5, dpr, true)
@@ -347,6 +381,26 @@ const Plot = forwardRef(function Plot(
     } else if (sel) {
       drawState(sel)
     }
+
+    // Hand-drawn profile while the pointer is down
+    if (draft) {
+      ctx.save()
+      ctx.strokeStyle = col.ink
+      ctx.lineWidth = 2
+      ctx.setLineDash([5, 4])
+      ctx.beginPath()
+      const n = draft.length
+      for (let k = 0; k < n; k++) {
+        const a = x0 + ((x1 - x0) * k) / n
+        const b = x0 + ((x1 - x0) * (k + 1)) / n
+        const py = toY(draft[k])
+        if (k === 0) ctx.moveTo(a, py)
+        else ctx.lineTo(a, py)
+        ctx.lineTo(b, py)
+      }
+      ctx.stroke()
+      ctx.restore()
+    }
     ctx.restore()
 
     // Hover read-out
@@ -379,7 +433,61 @@ const Plot = forwardRef(function Plot(
       ctx.textBaseline = 'top'
       lines.forEach((l, k) => ctx.fillText(l, bx + 9, by + 7 + k * 18))
     }
-  }, [problem, state, others, evolution, config, yMin, yMax, width, hover, theme, fontsReady])
+  }, [problem, state, others, evolution, config, yMin, yMax, width, hover, theme, fontsReady, draft])
+
+  // Hand drawing: the pointer sets one height per slice across the well.
+  const geometry = (e) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const px = e.clientX - r.left
+    const py = e.clientY - r.top
+    const x0 = PAD.left
+    const x1 = width - PAD.right
+    const yTop = PAD.top
+    const yBot = PLOT_HEIGHT - PAD.bottom
+    const k = Math.max(0, Math.min(DRAW_SLICES - 1, Math.floor(((px - x0) / (x1 - x0)) * DRAW_SLICES)))
+    const v = Math.max(0, Math.min(yMax, yMax - ((py - yTop) / (yBot - yTop)) * (yMax - yMin)))
+    return { k, v }
+  }
+  const paint = (slices, k, v) => {
+    const prev = lastSlice.current
+    if (prev && prev.k !== k) {
+      const dir = k > prev.k ? 1 : -1
+      for (let j = prev.k; j !== k; j += dir) slices[j] = prev.v + ((v - prev.v) * (j - prev.k)) / (k - prev.k)
+    }
+    slices[k] = v
+    lastSlice.current = { k, v }
+  }
+  const onPointerDown = (e) => {
+    if (!drawing || !problem) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const slices = new Float64Array(DRAW_SLICES)
+    for (let k = 0; k < DRAW_SLICES; k++) {
+      const i = Math.min(problem.N, Math.floor(((k + 0.5) * problem.N) / DRAW_SLICES))
+      slices[k] = problem.V[i]
+    }
+    lastSlice.current = null
+    const { k, v } = geometry(e)
+    paint(slices, k, v)
+    setDraft(slices)
+  }
+  const onPointerMove = (e) => {
+    if (drawing && draft) {
+      const next = Float64Array.from(draft)
+      const { k, v } = geometry(e)
+      paint(next, k, v)
+      setDraft(next)
+      return
+    }
+    const r = e.currentTarget.getBoundingClientRect()
+    setHover({ x: e.clientX - r.left, y: e.clientY - r.top })
+  }
+  const onPointerUp = () => {
+    if (!draft) return
+    const out = Array.from(draft)
+    setDraft(null)
+    lastSlice.current = null
+    if (onDraw) onDraw(out)
+  }
 
   return (
     <div className="plot" ref={wrapRef}>
@@ -387,11 +495,12 @@ const Plot = forwardRef(function Plot(
         ref={canvasRef}
         role="img"
         aria-label={strings.subtitle}
-        onMouseMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect()
-          setHover({ x: e.clientX - r.left, y: e.clientY - r.top })
-        }}
-        onMouseLeave={() => setHover(null)}
+        className={drawing ? 'is-drawing' : undefined}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onPointerLeave={() => !draft && setHover(null)}
       />
     </div>
   )

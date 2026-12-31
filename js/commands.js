@@ -17,11 +17,14 @@ import {
   fixedEnergy,
   isEmptyWell,
   maxResolvableLevel,
+  packetCoefficients,
   problemFromConfig,
   sanitiseConfig,
   searchFrom,
+  scatterSweep,
   spectrum,
   toleranceFor,
+  transmission,
 } from './qwell.js'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -43,8 +46,9 @@ export const COMMANDS = [
   ['table', 'table', 'ψ value table (0–9999 and 10000–10199)', 'qwell table [N] [--range main|ext] [--from I] [--to J] [--step K]'],
   ['bands', 'bands', 'energy bands and gaps of a periodic potential', 'qwell bands [--count N]'],
   ['tunnel', 'tunnel', 'probability in the classically forbidden region, level by level', 'qwell tunnel [--count N]'],
+  ['scatter', 'scatter', 'transmission T(E) and reflection R(E) with the walls taken away', 'qwell scatter [--from E1] [--to E2] [--count N] [--out FILE]'],
   ['analytic', 'analytic', 'numerical levels against the empty-well formula', 'qwell analytic [--count N]'],
-  ['evolve', 'evolve', 'time evolution of a superposition of levels', 'qwell evolve 1,2[,3…] [--t-end T] [--frames F] [--out FILE] [--step K]'],
+  ['evolve', 'evolve', 'time evolution of a superposition of levels', 'qwell evolve 1,2[,3…] | --packet X0:SIGMA:K0 [--count M] [--t-end T] [--frames F] [--out FILE] [--step K]'],
   ['export', 'export', 'levels or states as CSV or JSON', 'qwell export [--what levels|states] [--format csv|json] [--count N] [--step K] [--out FILE]'],
   ['config', 'config', 'settings files: new, show, check', 'qwell config new [FILE] | config show | config check FILE'],
   ['share', 'share', 'link that opens these settings in the web app', 'qwell share [--open]'],
@@ -64,19 +68,22 @@ export const OPTIONS = [
   ['-E, --energy X', 'energy E (default 4)'],
   ['--lo X, --ls X', 'walls of the infinite well (default 0 and 20)'],
   ['--mass N', 'mass exponent, m = 10^N (default 0)'],
-  ['--block V:X0:XS', 'potential block; repeat for several'],
+  ['--block V:X0:XS[:V2]', 'potential block, flat or a ramp from V to V2; repeat for several'],
+  ['--delta S:X', 'delta spike of strength S at X; repeat for several'],
   ['--periodic', 'repeat the block pattern across the well'],
   ['--precision 1|2|3', 'bisection tolerance 1e-6, 1e-9, 1e-12 (default 2)'],
   ['--direction D', 'increase | decrease (default increase)'],
   ['--level N', 'level number (same as the N after state, plot, table)'],
   ['--count N', 'number of levels'],
   ['--levels LIST', 'levels for evolve, e.g. 1,2'],
+  ['--packet X0:SIGMA:K0', 'evolve: start from a Gaussian wave packet'],
   ['--t-end T', 'evolve: end time (default one slowest beat period)'],
   ['--frames F', 'evolve: number of time steps (default 40)'],
   ['--width W, --height H', 'plot size in characters (default 72 × 21)'],
   ['--only psi|prob', 'plot: draw only ψ or only |ψ|²'],
   ['--range main|ext', 'table: the well (0–9999) or past the wall (10000–10199)'],
   ['--from I, --to J, --step K', 'table / export / evolve: grid indices and stride'],
+  ['--from E1, --to E2', 'scatter: energy range'],
   ['--what levels|states', 'export: what to write (default levels)'],
   ['--format csv|json', 'export: file format (default csv)'],
   ['--out FILE', 'write to a file instead of the terminal'],
@@ -97,6 +104,8 @@ export const PRESET_NOTES = {
   finiteWell: 'finite square well',
   harmonic: 'stepped harmonic approximation',
   kronig: 'Kronig–Penney lattice, energy bands',
+  ramp: 'linear ramp across the well',
+  delta: 'one delta spike in the middle',
 }
 
 function mainHelp() {
@@ -111,6 +120,8 @@ function mainHelp() {
     '  qwell search -E 4 --block 2:8:15 --block 5:5:8',
     '  qwell plot 3 --preset doubleWell',
     '  qwell evolve 1,2 --preset doubleWell',
+    '  qwell scatter --preset barrier',
+    '  qwell evolve --packet 6:1:2',
     '  qwell help evolve',
   )
   return lines
@@ -119,7 +130,7 @@ function mainHelp() {
 function commandHelp(name) {
   const c = COMMANDS.find((k) => k.name === name)
   if (!c) return null
-  return [`qwell ${c.name} — ${c.summary}`, '', `Usage: ${c.usage}`, '', 'Settings options (--preset, --config, -E, --lo, --ls, --mass, --block, --periodic, --precision) apply to every command that computes.', 'See: qwell --help']
+  return [`qwell ${c.name} — ${c.summary}`, '', `Usage: ${c.usage}`, '', 'Settings options (--preset, --config, -E, --lo, --ls, --mass, --block, --delta, --periodic, --precision) apply to every command that computes.', 'See: qwell --help']
 }
 
 // ───────────────────────────── formatting ─────────────────────────────
@@ -141,6 +152,7 @@ const physics = (c) => ({
   direction: c.direction,
   periodic: c.periodic,
   blocks: c.blocks,
+  deltas: c.deltas,
 })
 
 const pretty = (o) => JSON.stringify(o, null, 2).split('\n')
@@ -181,6 +193,7 @@ const VALUE_FLAGS = {
   '--what': 'what',
   '--format': 'format',
   '--out': 'out',
+  '--packet': 'packet',
 }
 const NUMERIC = new Set(['E', 'Lo', 'Ls', 'massExponent', 'precision', 'level', 'count', 'tEnd', 'frames', 'width', 'height', 'from', 'to', 'step'])
 const BOOL_FLAGS = { '--json': 'json', '--periodic': 'periodic', '--open': 'open', '--check': 'check', '-h': 'help', '--help': 'help' }
@@ -193,7 +206,7 @@ function toNumber(v, name) {
 }
 
 export function parseArgs(argv) {
-  const out = { command: null, positionals: [], blocks: [], flags: {} }
+  const out = { command: null, positionals: [], blocks: [], deltas: [], flags: {} }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (VERSION_FLAGS.has(a)) out.flags.version = true
@@ -206,9 +219,16 @@ export function parseArgs(argv) {
     } else if (a === '--block') {
       if (i + 1 >= argv.length) throw new UsageError('--block needs a value')
       const parts = argv[i + 1].split(':')
-      if (parts.length !== 3) throw new UsageError(`--block wants V:X0:XS, got ${argv[i + 1]}`)
-      const [v, x0, xs] = parts.map((p) => toNumber(p, '--block'))
-      out.blocks.push({ v, x0, xs })
+      if (parts.length !== 3 && parts.length !== 4) throw new UsageError(`--block wants V:X0:XS or V:X0:XS:V2, got ${argv[i + 1]}`)
+      const [v, x0, xs, v2] = parts.map((p) => toNumber(p, '--block'))
+      out.blocks.push(parts.length === 4 ? { v, x0, xs, v2 } : { v, x0, xs })
+      i++
+    } else if (a === '--delta') {
+      if (i + 1 >= argv.length) throw new UsageError('--delta needs a value')
+      const parts = argv[i + 1].split(':')
+      if (parts.length !== 2) throw new UsageError(`--delta wants S:X, got ${argv[i + 1]}`)
+      const [sv, x] = parts.map((p) => toNumber(p, '--delta'))
+      out.deltas.push({ s: sv, x })
       i++
     } else if (a.startsWith('-') && !/^-\d/.test(a)) throw new UsageError(`unknown option ${a}`)
     else if (out.command === null) out.command = a
@@ -238,6 +258,7 @@ export function buildConfig(args) {
   for (const k of ['E', 'Lo', 'Ls', 'massExponent', 'precision', 'direction']) if (f[k] !== undefined) cfg[k] = f[k]
   if (f.periodic) cfg.periodic = true
   if (args.blocks.length) cfg.blocks = args.blocks
+  if (args.deltas.length) cfg.deltas = args.deltas
   if (cfg.direction !== 'increase' && cfg.direction !== 'decrease') throw new UsageError('--direction must be increase or decrease')
   if (!PRECISION[cfg.precision]) throw new UsageError('--precision must be 1, 2 or 3')
   const clean = sanitiseConfig(cfg)
@@ -263,7 +284,8 @@ function levelArg(args) {
 
 function header(cfg, problem) {
   const n = problem.blocks.length
-  return `qwell ${VERSION} · Lo = ${sig(cfg.Lo)}, Ls = ${sig(cfg.Ls)}, m = 10^${cfg.massExponent}, ${n} block${n === 1 ? '' : 's'}${cfg.periodic ? ', periodic' : ''}`
+  const d = problem.deltas.length
+  return `qwell ${VERSION} · Lo = ${sig(cfg.Lo)}, Ls = ${sig(cfg.Ls)}, m = 10^${cfg.massExponent}, ${n} block${n === 1 ? '' : 's'}${d ? `, ${d} delta${d === 1 ? '' : 's'}` : ''}${cfg.periodic ? ', periodic' : ''}`
 }
 
 function stateReport(problem, st) {
@@ -370,15 +392,17 @@ export function plotLines(problem, st, W, H, only) {
 function potentialLines(cfg, problem, W) {
   const H = 8
   const lines = [header(cfg, problem)]
-  if (!problem.blocks.length) lines.push('  no blocks: V = 0 everywhere inside the walls')
-  else {
+  if (!problem.blocks.length && !problem.deltas.length) lines.push('  no blocks: V = 0 everywhere inside the walls')
+  else if (problem.blocks.length) {
+    const ramps = problem.blocks.some((b) => b.v2 !== undefined)
     lines.push(
       ...tableLines(
-        ['block', 'V', 'x0', 'xs'],
-        problem.blocks.map((b, k) => [k + 1, sig(b.v), sig(b.x0), sig(b.xs)]),
+        ramps ? ['block', 'V', 'V2', 'x0', 'xs'] : ['block', 'V', 'x0', 'xs'],
+        problem.blocks.map((b, k) => (ramps ? [k + 1, sig(b.v), b.v2 === undefined ? '—' : sig(b.v2), sig(b.x0), sig(b.xs)] : [k + 1, sig(b.v), sig(b.x0), sig(b.xs)])),
       ),
     )
   }
+  if (problem.deltas.length) lines.push(...tableLines(['delta', 'S', 'x'], problem.deltas.map((d, k) => [k + 1, sig(d.s), sig(d.x)])))
   if (problem.period > 0) lines.push(`  periodic: the pattern repeats every ${sig(problem.period)} (${jsRound(problem.L / problem.period)} cells)`)
   lines.push(`  V min = ${sig(problem.vMin)}, V max = ${sig(problem.vMax)}`)
   if (problem.vMax > 0) {
@@ -434,7 +458,7 @@ function cmdPlot(args, cfg, problem, tol) {
 
 function cmdPotential(args, cfg, problem) {
   const W = intFlag(args.flags, 'width', 72, 20, 400)
-  if (args.flags.json) return pretty({ version: VERSION, config: physics(cfg), blocks: problem.blocks, period: problem.period, vMin: problem.vMin, vMax: problem.vMax })
+  if (args.flags.json) return pretty({ version: VERSION, config: physics(cfg), blocks: problem.blocks, deltas: problem.deltas, period: problem.period, vMin: problem.vMin, vMax: problem.vMax })
   return potentialLines(cfg, problem, W)
 }
 
@@ -492,6 +516,29 @@ function cmdTunnel(args, cfg, problem, tol) {
   return [header(cfg, problem), ...tableLines(['n', 'E', 'P(V > E)', '<x>', 'Δx'], rows.map((r) => [r.n, sig(r.E), `${sig(r.forbidden * 100)} %`, sig(r.meanX), sig(r.deltaX)]))]
 }
 
+function cmdScatter(args, cfg, problem) {
+  const count = intFlag(args.flags, 'count', 40, 2, 2000)
+  const top = Math.max(problem.vMax, cfg.E)
+  const to = args.flags.to ?? (top > 0 ? 2 * top : 1)
+  const from = args.flags.from ?? to / count
+  if (!(from > 0) || !(to > from)) throw new UsageError('scatter wants energies 0 < --from < --to')
+  const kMax = Math.PI / (12 * problem.dx)
+  const eMax = (kMax * kMax) / (2 * problem.mass)
+  if (to > eMax) throw new UsageError(`--to is beyond the grid resolution (at most ${sig(eMax)})`)
+  const points = scatterSweep(problem, from, to, count)
+  const at = cfg.E > 0 ? transmission(problem, cfg.E) : null
+  if (args.flags.out) writeFileSync(args.flags.out, ['E,T,R', ...points.map((p) => `${expo(p.E, 15)},${expo(p.T, 15)},${expo(p.R, 15)}`)].join('\n') + '\n')
+  const out = []
+  if (args.flags.json) out.push(...pretty({ version: VERSION, config: physics(cfg), at, from, to, points }))
+  else {
+    out.push(header(cfg, problem), '  scattering: walls taken away, V = 0 outside [Lo, Ls], wave coming in from the left')
+    if (at) out.push(`  at E = ${sig(at.E)}: T = ${sig(at.T)}, R = ${sig(at.R)}`)
+    out.push(...tableLines(['E', 'T', 'R', 'T  0 ─────────── 1'], points.map((p) => [sig(p.E), sig(p.T), sig(p.R), '#'.repeat(jsRound(p.T * 20))])))
+  }
+  if (args.flags.out) out.push(`written ${args.flags.out}`)
+  return out
+}
+
 function cmdAnalytic(args, cfg, problem, tol) {
   const count = intFlag(args.flags, 'count', 10, 1, 60)
   const levels = spectrum(problem, count, tol)
@@ -516,19 +563,45 @@ function parseLevelList(s) {
   return [...new Set(ns)].sort((a, b) => a - b)
 }
 
+function parsePacket(s) {
+  const parts = String(s).split(':')
+  if (parts.length !== 3) throw new UsageError(`--packet wants X0:SIGMA:K0, got ${s}`)
+  const [x0, sigma, k0] = parts.map((p) => toNumber(p, '--packet'))
+  if (!(sigma > 0)) throw new UsageError('--packet: SIGMA must be positive')
+  return { x0, sigma, k0 }
+}
+
 function cmdEvolve(args, cfg, problem, tol) {
   const list = args.positionals[0] ?? args.flags.levels
-  if (list === undefined) throw new UsageError('evolve needs levels, e.g. qwell evolve 1,2')
-  const ns = parseLevelList(list)
-  const states = ns.map((n) => eigenstate(problem, n, tol))
+  let ns
+  let states
+  let cA
+  let cB
+  let packet = null
+  if (args.flags.packet !== undefined) {
+    if (list !== undefined) throw new UsageError('evolve takes either levels or --packet, not both')
+    const pk = parsePacket(args.flags.packet)
+    const basis = intFlag(args.flags, 'count', 40, 1, 60)
+    const r = packetCoefficients(problem, pk.x0, pk.sigma, pk.k0, basis, tol)
+    states = r.states
+    ns = states.map((st) => st.n)
+    cA = r.cRe
+    cB = r.cIm
+    packet = { ...pk, captured: r.captured }
+  } else {
+    if (list === undefined) throw new UsageError('evolve needs levels, e.g. qwell evolve 1,2, or --packet X0:SIGMA:K0')
+    ns = parseLevelList(list)
+    states = ns.map((n) => eigenstate(problem, n, tol))
+    cA = states.map(() => 1 / Math.sqrt(states.length))
+    cB = states.map(() => 0)
+  }
   const Es = states.map((s) => s.E)
   const spread = Math.max(...Es) - Math.min(...Es)
-  const tEnd = args.flags.tEnd ?? (2 * Math.PI) / (spread > 0 ? spread : Es[0])
+  const tEnd = args.flags.tEnd ?? (packet ? (2 * Math.PI) / Es[0] : (2 * Math.PI) / (spread > 0 ? spread : Es[0]))
   if (!(tEnd > 0)) throw new UsageError('--t-end must be positive')
   const frames = intFlag(args.flags, 'frames', 40, 1, 10000)
   const step = intFlag(args.flags, 'step', 10, 1, 100000)
   const { N, dx, Lo } = problem
-  const c = 1 / Math.sqrt(states.length)
   const mid = (problem.Lo + problem.Ls) / 2
   const summary = []
   const csv = ['frame,t,i,x,prob,re']
@@ -538,14 +611,16 @@ function cmdEvolve(args, cfg, problem, tol) {
     const t = (tEnd * f) / frames
     re.fill(0)
     im.fill(0)
-    for (const st of states) {
-      const cr = c * Math.cos(-st.E * t)
-      const ci = c * Math.sin(-st.E * t)
+    states.forEach((st, k) => {
+      const co = Math.cos(-st.E * t)
+      const si = Math.sin(-st.E * t)
+      const cr = cA[k] * co - cB[k] * si
+      const ci = cA[k] * si + cB[k] * co
       for (let i = 0; i <= N; i++) {
         re[i] += cr * st.psi[i]
         im[i] += ci * st.psi[i]
       }
-    }
+    })
     let px = 0
     let px2 = 0
     let left = 0
@@ -564,9 +639,10 @@ function cmdEvolve(args, cfg, problem, tol) {
   if (args.flags.out) {
     writeFileSync(args.flags.out, csv.join('\n') + '\n')
   }
-  if (args.flags.json) out.push(...pretty({ version: VERSION, config: physics(cfg), levels: ns, energies: Es, tEnd, frames: summary }))
+  if (args.flags.json) out.push(...pretty({ version: VERSION, config: physics(cfg), ...(packet ? { packet } : {}), levels: ns, energies: Es, tEnd, frames: summary }))
   else {
-    out.push(header(cfg, problem), `  Ψ = (ψ${ns.join(' + ψ')}) / √${ns.length},  t from 0 to ${sig(tEnd)} in ${frames} steps`)
+    if (packet) out.push(header(cfg, problem), `  Ψ(0) = Gaussian packet x0 = ${sig(packet.x0)}, σ = ${sig(packet.sigma)}, k0 = ${sig(packet.k0)} in ${ns.length} levels (${sig(packet.captured * 100)} % of it kept),  t from 0 to ${sig(tEnd)} in ${frames} steps`)
+    else out.push(header(cfg, problem), `  Ψ = (ψ${ns.join(' + ψ')}) / √${ns.length},  t from 0 to ${sig(tEnd)} in ${frames} steps`)
     out.push(...tableLines(['frame', 't', '<x>', 'Δx', 'P(x < mid)'], summary.map((s) => [s.frame, sig(s.t), sig(s.meanX), sig(s.deltaX), `${sig(s.left * 100)} %`])))
   }
   if (args.flags.out) out.push(`written ${args.flags.out}`)
@@ -638,8 +714,20 @@ function checkConfig(file) {
     if (![v, x0, xs].every(Number.isFinite)) errors.push(`block ${k + 1}: v, x0 and xs must be numbers`)
     else {
       if (v < 0) warnings.push(`block ${k + 1}: negative height ${sig(v)} is used as ${sig(-v)}`)
+      if (b.v2 !== undefined && !Number.isFinite(Number(b.v2))) errors.push(`block ${k + 1}: v2 must be a number`)
+      else if (Number(b.v2) < 0) warnings.push(`block ${k + 1}: negative v2 ${sig(Number(b.v2))} is used as ${sig(-Number(b.v2))}`)
       if (!(xs > x0)) errors.push(`block ${k + 1}: xs must be greater than x0`)
       else if (xs <= c.Lo || x0 >= c.Ls) warnings.push(`block ${k + 1}: lies outside the well and has no effect`)
+    }
+  })
+  if (raw.deltas !== undefined && !Array.isArray(raw.deltas)) errors.push('deltas must be a list')
+  ;(Array.isArray(raw.deltas) ? raw.deltas : []).forEach((d, k) => {
+    const sv = Number(d?.s)
+    const x = Number(d?.x)
+    if (![sv, x].every(Number.isFinite)) errors.push(`delta ${k + 1}: s and x must be numbers`)
+    else {
+      if (sv < 0) warnings.push(`delta ${k + 1}: negative strength ${sig(sv)} is used as ${sig(-sv)}`)
+      if (x <= c.Lo || x >= c.Ls) warnings.push(`delta ${k + 1}: lies on or outside the walls and has no effect`)
     }
   })
   return { errors, warnings }
@@ -702,7 +790,7 @@ const COMPLETION_VALUES = {
   '--what': ['levels', 'states'],
   '--format': ['csv', 'json'],
 }
-const COMPLETION_OPTIONS = ['--preset', '--config', '--energy', '--lo', '--ls', '--mass', '--block', '--periodic', '--precision', '--direction', '--level', '--count', '--levels', '--t-end', '--frames', '--width', '--height', '--only', '--range', '--from', '--to', '--step', '--what', '--format', '--out', '--csv', '--open', '--check', '--json', '--help', '--version']
+const COMPLETION_OPTIONS = ['--preset', '--config', '--energy', '--lo', '--ls', '--mass', '--block', '--delta', '--periodic', '--precision', '--direction', '--level', '--count', '--levels', '--packet', '--t-end', '--frames', '--width', '--height', '--only', '--range', '--from', '--to', '--step', '--what', '--format', '--out', '--csv', '--open', '--check', '--json', '--help', '--version']
 
 export function completionScript(shell) {
   const cmds = COMMANDS.map((c) => c.name).join(' ')
@@ -790,7 +878,7 @@ const SETTINGS_FLAGS = ['preset', 'config', 'E', 'Lo', 'Ls', 'massExponent', 'pr
 
 /** #s=… for the web app, only when the command line sets something (else the app keeps its last session). */
 function settingsFragment(args) {
-  if (!args.blocks.length && !SETTINGS_FLAGS.some((k) => args.flags[k] !== undefined)) return ''
+  if (!args.blocks.length && !args.deltas.length && !SETTINGS_FLAGS.some((k) => args.flags[k] !== undefined)) return ''
   return shareUrl(buildConfig(args)).slice(LIVE_URL.length)
 }
 
@@ -871,6 +959,7 @@ const COMPUTE = {
   table: cmdTable,
   bands: cmdBands,
   tunnel: cmdTunnel,
+  scatter: cmdScatter,
   analytic: cmdAnalytic,
   evolve: cmdEvolve,
   export: cmdExport,

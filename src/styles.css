@@ -551,6 +551,134 @@ input[type='range'] {
   min-width: 9ch;
 }
 
+/* Wave packet */
+.packet {
+  flex-basis: 100%;
+  display: grid;
+  gap: 6px;
+}
+
+.packet-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+}
+
+.packet-fields .field {
+  width: 7.5rem;
+}
+
+.packet .hint {
+  margin: 0;
+}
+
+/* Scattering */
+.scattering {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.scatter-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.scatter-head h2 {
+  font-size: 1.15rem;
+}
+
+.scatter-chart svg {
+  display: block;
+  max-width: 100%;
+}
+
+.sc-paper {
+  fill: var(--paper);
+}
+
+.sc-minor {
+  stroke: var(--grid-minor);
+  stroke-width: 1;
+}
+
+.sc-major {
+  stroke: var(--grid-major);
+  stroke-width: 1;
+}
+
+.sc-axis {
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+
+.sc-t {
+  fill: none;
+  stroke: var(--psi);
+  stroke-width: 2.2;
+}
+
+.sc-r {
+  fill: none;
+  stroke: var(--prob);
+  stroke-width: 1.6;
+  stroke-dasharray: 6 4;
+}
+
+.sc-e {
+  stroke: var(--ink-soft);
+  stroke-dasharray: 2 4;
+}
+
+.sc-tick,
+.sc-label {
+  fill: var(--ink-soft);
+  font-family: var(--font-math);
+  font-size: 13px;
+}
+
+.sc-label {
+  font-style: italic;
+  font-size: 15px;
+}
+
+.sc-legend {
+  margin: 0;
+  font-family: var(--font-math);
+  color: var(--ink-soft);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sc-key {
+  display: inline-block;
+  width: 26px;
+  height: 0;
+  border-top: 2.2px solid var(--psi);
+  margin-left: 8px;
+}
+
+.sc-key:first-child {
+  margin-left: 0;
+}
+
+.sc-key-r {
+  border-top: 1.6px dashed var(--prob);
+}
+
+.scatter-at {
+  margin: 0;
+  font-family: var(--font-math);
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Status and readouts */
 .status {
   margin: 0;
@@ -712,4 +840,22 @@ input[type='range'] {
   * {
     scroll-behavior: auto !important;
   }
+}
+
+/* Potentials: deltas and hand drawing */
+.ptable-sub {
+  margin: 14px 0 4px;
+  font-family: var(--font-math);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.btn-wide {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.plot canvas.is-drawing {
+  cursor: crosshair;
+  touch-action: none;
 }

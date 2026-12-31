@@ -56,8 +56,21 @@ def sanitise_config(raw) -> dict:
             v, x0, xs = _num(b.get("v")), _num(b.get("x0")), _num(b.get("xs"))
             if None in (v, x0, xs):
                 continue
-            blocks.append({"v": abs(v), "x0": x0, "xs": xs})
-        out["blocks"] = blocks[:64]
+            blk = {"v": abs(v), "x0": x0, "xs": xs}
+            if b.get("v2") is not None and _num(b.get("v2")) is not None:
+                blk["v2"] = abs(_num(b.get("v2")))
+            blocks.append(blk)
+        out["blocks"] = blocks[:256]
+    if isinstance(raw.get("deltas"), list):
+        deltas = []
+        for d in raw["deltas"]:
+            if not isinstance(d, dict):
+                continue
+            sv, x = _num(d.get("s")), _num(d.get("x"))
+            if None in (sv, x):
+                continue
+            deltas.append({"s": abs(sv), "x": x})
+        out["deltas"] = deltas[:64]
     out["E"] = abs(out["E"])
     out["massExponent"] = max(-10, min(10, _js_round(out["massExponent"])))
     out["levelCount"] = max(4, min(40, _js_round(out["levelCount"])))
@@ -74,4 +87,4 @@ def load_config(path: str) -> dict:
 
 def physics(cfg: dict) -> dict:
     """The keys that decide the numbers (what --json prints back)."""
-    return {k: cfg[k] for k in ("E", "Lo", "Ls", "massExponent", "precision", "direction", "periodic", "blocks")}
+    return {k: cfg[k] for k in ("E", "Lo", "Ls", "massExponent", "precision", "direction", "periodic", "blocks", "deltas")}

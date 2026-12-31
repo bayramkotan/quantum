@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.0.5 — 2026-12-31
+
+New potentials, scattering, wave packets, and the rest of the open list.
+
+### Physics, in all three editions
+- Linear ramps: a block can rise from `v` to `v2` (`--block V:X0:XS:V2`, the V₂ column in the app).
+- Delta spikes S·δ(x − x₀) (`--delta S:X`, the new "Delta potentials" table).
+- Scattering with the walls taken away: T(E) and R(E) (`qwell scatter`, `transmission`, `scatterSweep`). T + R = 1 to rounding, and the results match the barrier and delta formulas.
+- Gaussian wave packets written in the first 40 eigenstates (`qwell evolve --packet X0:SIGMA:K0`, `packetCoefficients`).
+- Two new examples: `ramp` and `delta`.
+
+### Web app
+- Draw V(x) by hand on the plot; the drawing becomes blocks when you let go.
+- A scattering panel with the T(E) and R(E) curves and the values at the chosen energy.
+- Wave-packet controls (x₀, σ, k₀) in the time-evolution panel.
+- The spectrum, scattering curves and packets are worked out in a Web Worker, so the page stays responsive.
+- Works offline and can be installed (manifest, icons, service worker).
+
+### Packages
+- The Rust binary bundles the web app, so `qwell web` (and `qwell gui`) work offline in the Rust edition too.
+- README pictures are taken from each release's build and published with the site.
+
+### Tests
+- A finite-difference Hamiltonian cross-checks the Numerov levels for four examples.
+- Barrier and delta transmission against their formulas, the delta-well ground state, ramps and packets, in JavaScript, Python and Rust.
+- The command-line parity check covers 96 commands.
+
 ## v0.0.4 — 2026-12-30
 
 Everything the app does now has its own command, in all three editions, with `qw` as a short name.

@@ -2,7 +2,7 @@
 
 # Quantum
 
-**An interactive solver for the one-dimensional Schrödinger equation:<br>infinite wells, potential barriers, tunnelling, energy bands and time evolution — in the browser, on the desktop and on the command line.**
+**An interactive solver for the one-dimensional Schrödinger equation:<br>infinite wells, barriers, ramps and delta spikes, tunnelling, scattering, energy bands, wave packets and time evolution — in the browser, on the desktop and on the command line.**
 
 `pip install qwell` &nbsp;·&nbsp; `cargo install qwell` &nbsp;·&nbsp; `npm install -g @bayramkotan/qwell`
 
@@ -14,14 +14,14 @@
 
 [**Open the live app**](https://bayramkotan.github.io/quantum/) &nbsp;·&nbsp; [Türkçe README](https://github.com/bayramkotan/quantum/blob/main/README.tr.md) &nbsp;·&nbsp; [Changelog](https://github.com/bayramkotan/quantum/blob/main/CHANGELOG.md)
 
-<img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/screenshot-paper.png" alt="Quantum: the n = 14 eigenstate of a well with a step and a barrier, drawn on its energy level, with the level ladder on the right" width="100%">
+<img src="https://bayramkotan.github.io/quantum/screens/screenshot-paper.png" alt="Quantum: an eigenstate of a well with a step and a barrier, drawn on its energy level, with the level ladder on the right" width="100%">
 
 </div>
 
 ---
 
 Quantum draws the stationary states of a particle trapped between two infinitely high walls, with any
-number of rectangular potential blocks placed inside. You type an energy; it finds the nearest
+number of potential blocks (flat, or linear ramps), delta spikes or a hand-drawn profile placed inside. You type an energy; it finds the nearest
 eigenstate, draws the wavefunction ψ(x) and the probability density |ψ(x)|² on its energy level, lists
 the whole spectrum beside the plot, and tells you how much of the particle sits where classical physics
 says it cannot be.
@@ -89,13 +89,15 @@ on 72 commands).
 | `qwell table [N]` | ψ values, 0–9999 or past the wall 10000–10199 (`--range`, `--from`, `--to`, `--step`) |
 | `qwell bands` | energy bands and gaps of a periodic potential |
 | `qwell tunnel` | the forbidden-region probability of each level |
+| `qwell scatter` | transmission T(E) and reflection R(E) with the walls taken away (`--from`, `--to`, `--count`, `--out`) |
 | `qwell analytic` | numerical levels next to E_n = n²π²/(2mL²) |
 | `qwell evolve 1,2` | a superposition in time: ⟨x⟩, Δx and the left-half probability per step; `--out` writes \|Ψ(x,t)\|² |
+| `qwell evolve --packet X0:SIGMA:K0` | a Gaussian wave packet in time, written in the first `--count` levels (default 40) |
 | `qwell export` | levels or states as CSV or JSON (`--what`, `--format`, `--out`) |
 | `qwell config new \| show \| check` | write, print or validate a settings file |
 | `qwell share` | a link that opens the same settings in the web app (`--open`) |
 | `qwell presets [show NAME]` | the built-in examples |
-| `qwell gui` / `qwell web` | the desktop window (Python) / the app in the browser |
+| `qwell gui` / `qwell web` | the desktop window (Python) / the app in the browser, offline in every edition |
 | `qwell update [--check]` | update to the latest release |
 | `qwell info` | version and installation details |
 | `qwell completion SHELL` | tab completion for bash, zsh, fish or PowerShell |
@@ -104,12 +106,13 @@ on 72 commands).
 Settings options work with every command that computes:
 
 ```text
---preset NAME        built-in example: default, empty, barrier, doubleWell, step, finiteWell, harmonic, kronig
+--preset NAME        built-in example: default, empty, barrier, doubleWell, step, finiteWell, harmonic, kronig, ramp, delta
 --config FILE        settings saved by the web app (quantum-config.json)
 -E, --energy X       energy E (default 4)
 --lo X, --ls X       walls of the well (default 0 and 20)
 --mass N             mass exponent, m = 10^N (default 0)
---block V:X0:XS      potential block; repeat for several
+--block V:X0:XS[:V2] potential block, flat or a ramp from V to V2; repeat for several
+--delta S:X          delta spike S·δ(x − X); repeat for several
 --periodic           repeat the block pattern across the well
 --precision 1|2|3    bisection tolerance 1e-6, 1e-9, 1e-12
 --direction D        increase | decrease
@@ -133,12 +136,26 @@ n = 2   E = 0.1458575309   nodes = 1
   * ψ    . |ψ|²    : V(x), scaled    - zero    | infinite walls
 
 $ qwell bands --preset kronig
-qwell 0.0.4 · Lo = 0, Ls = 20, m = 10^0, 2 blocks, periodic
+qwell 0.0.5 · Lo = 0, Ls = 20, m = 10^0, 2 blocks, periodic
   8 cells, so each band holds 8 levels
   band  levels  E min        E max        width        gap above
   1     1–8     0.424050133  0.894079606  0.470029473  0.9155563016
   2     9–16    1.809635908  3.527045322  1.717409414  0.8783558545
   3     17–24   4.405401176  7.752680336  3.34727916   —
+```
+
+```console
+$ qwell scatter --preset barrier --from 0.5 --to 3 --count 6
+qwell 0.0.5 · Lo = 0, Ls = 20, m = 10^0, 1 block
+  scattering: walls taken away, V = 0 outside [Lo, Ls], wave coming in from the left
+  at E = 1: T = 0.06329758582, R = 0.9367024142
+  E    T              R              T  0 ─────────── 1
+  0.5  0.01235401697  0.987645983
+  1    0.06329758582  0.9367024142   #
+  1.5  0.249999625    0.750000375    #####
+  2    0.6825524756   0.3174475244   ##############
+  2.5  0.9790920337   0.02090796627  ####################
+  3    0.9875987098   0.01240129021  ####################
 ```
 
 A file saved with *Save* in the web app runs unchanged on the command line
@@ -179,6 +196,11 @@ const s = searchFrom(p, 4, 'increase', 1e-9)
 console.log(s.n, s.E, s.obs.forbidden)
 ```
 
+Ramps, delta spikes, scattering and wave packets are in all three libraries: `make_problem(..., deltas=[{"s": 1, "x": 10}])`,
+`transmission(p, E)`, `scatter_sweep`, `packet_coefficients` in Python; `Block::ramp`, `Problem::with_deltas`,
+`transmission`, `scatter_sweep`, `packet_coefficients` in Rust; `deltas`, `transmission`, `scatterSweep`,
+`packetCoefficients` in JavaScript.
+
 ## Features
 
 **Solver**
@@ -188,6 +210,10 @@ console.log(s.n, s.E, s.obs.forbidden)
 - Fixed-energy mode (*Değişen: Phi(1)*) shoots ψ at any energy and reports whether ψ(Ls) vanishes.
 - Mass from 10⁻¹⁰ to 10¹⁰ (ħ = 1), three precision settings, automatic resolution guard.
 - Negative energies and potentials are taken as their absolute value.
+- Potentials: flat blocks, linear ramps (V to V₂), delta spikes S·δ(x − x₀), or a profile drawn by hand on the plot.
+- Scattering mode: the walls are taken away and T(E), R(E) are computed with the same Numerov grid
+  (T + R = 1 to rounding; matches the barrier and delta formulas).
+- Cross-checked against an independent finite-difference Hamiltonian in the test suite.
 
 **Seeing the result**
 - Energy-diagram view: each ψₙ drawn on its own level, textbook style; or the raw ψ(x) view.
@@ -200,27 +226,37 @@ console.log(s.n, s.E, s.obs.forbidden)
 **Time evolution**
 - Shift-click levels to build a superposition and play |Ψ(x, t)|² and Re Ψ: watch a particle tunnel back
   and forth through the barrier of a double well.
+- Or start a Gaussian wave packet (x₀, σ, k₀) and watch it hit a barrier, split, and revive.
 
 **Working with it**
-- Potential blocks edited in place; eight ready-made examples, including Kronig–Penney energy bands.
+- Potential blocks and deltas edited in place; ten ready-made examples, including Kronig–Penney energy bands.
 - Save and open settings as JSON, share a set-up as a link, download CSV (opens in Excel) and PNG.
 - The full ψ table (0–9999 and 10000–10199), virtualised.
-- Turkish and English interface; *paper* and *blackboard* themes; works on phones.
+- Turkish and English interface; *paper* and *blackboard* themes; works on phones and offline (installable web app).
+- Heavy work (the spectrum, scattering curves, wave packets) runs in a Web Worker, so the page stays responsive.
 
 ## Gallery
 
 <table>
 <tr>
-<td width="50%"><img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/kronig-penney.png" alt="Kronig–Penney lattice: eight barriers, the lowest levels gather into a band of eight"></td>
-<td width="50%"><img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/double-well-evolution.png" alt="Double well: a superposition of the three lowest levels evolving in time"></td>
+<td width="50%"><img src="https://bayramkotan.github.io/quantum/screens/kronig-penney.png" alt="Kronig–Penney lattice: eight barriers, the lowest levels gather into a band of eight"></td>
+<td width="50%"><img src="https://bayramkotan.github.io/quantum/screens/wave-packet.png" alt="A Gaussian wave packet after hitting a single barrier"></td>
 </tr>
 <tr>
 <td><b>Kronig–Penney.</b> Eight identical barriers repeat across the well; the levels collect into bands of eight, the one-dimensional origin of band structure in solids.</td>
-<td><b>Double well, time evolution.</b> The two lowest states are almost degenerate. Their superposition moves from one well to the other through the barrier.</td>
+<td><b>Wave packet.</b> A Gaussian packet sent at a barrier splits into a transmitted and a reflected part, then bounces between the walls.</td>
+</tr>
+<tr>
+<td><img src="https://bayramkotan.github.io/quantum/screens/delta-ramp.png" alt="A linear ramp with a delta spike in the middle"></td>
+<td><img src="https://bayramkotan.github.io/quantum/screens/scattering.png" alt="Transmission and reflection of a single barrier against energy"></td>
+</tr>
+<tr>
+<td><b>Ramp and delta spike.</b> A linear potential with a δ spike in the middle; the arrow marks the spike and its strength.</td>
+<td><b>Scattering.</b> T(E) and R(E) of the single barrier with the walls taken away; the dotted line is the chosen energy.</td>
 </tr>
 </table>
 
-<img src="https://raw.githubusercontent.com/bayramkotan/quantum/main/docs/screenshot-board.png" alt="Blackboard theme, English interface: a stepped harmonic potential with all twelve levels drawn" width="100%">
+<img src="https://bayramkotan.github.io/quantum/screens/screenshot-board.png" alt="Blackboard theme, English interface: a stepped harmonic potential with all twelve levels drawn" width="100%">
 
 <sub>Blackboard theme, English interface: a stepped harmonic potential with every level drawn. The levels are almost evenly spaced, as for the quantum harmonic oscillator.</sub>
 
@@ -236,7 +272,9 @@ between infinite walls at $L_o$ and $L_s$, so
 $$\psi(L_o) = \psi(L_s) = 0 .$$
 
 Inside, $V(x)$ is zero except on the blocks you add. Each block has a height $V$ and an extent
-$[X_0, X_s)$; where blocks overlap, the first one in the list wins, as in the original program. With
+$[X_0, X_s)$, or rises linearly from $V$ to $V_2$ across it; where blocks overlap, the first one in the
+list wins, as in the original program. A delta spike $S\,\delta(x - x_0)$ puts a jump
+$\psi'(x_0^+) - \psi'(x_0^-) = 2mS\,\psi(x_0)/\hbar^2$ into the slope. With
 *Repeat periodically* the pattern from $L_o$ to the right edge of the last block tiles the whole well.
 
 For an empty well the answer is known in closed form,
@@ -252,6 +290,19 @@ $\kappa = \sqrt{2m(V - E)}/\hbar$. A thin enough barrier leaves a non-zero ampli
 $$P_{V>E} = \int_{V(x) > E} |\psi(x)|^2\,dx ,$$
 
 the share of the particle found where a classical particle with the same energy could never be.
+
+**Scattering.** With the walls taken away and $V = 0$ outside $[L_o, L_s]$, a wave $e^{ikx}$ comes in
+from the left. The solver integrates from the right, starting from the transmitted wave alone, and splits
+the result on the left into incoming and reflected parts, $\psi = A e^{ikx} + B e^{-ikx}$. Then
+$T = 1/|A|^2$ and $R = |B|^2/|A|^2$. For a rectangular barrier of height $V_0$ and width $a$ below the top,
+
+$$T = \left[1 + \frac{V_0^2 \sinh^2(\kappa a)}{4E(V_0 - E)}\right]^{-1},$$
+
+and for a delta spike $T = [1 + mS^2/(2\hbar^2E)]^{-1}$; the tests check both.
+
+**Wave packets.** $\Psi(x, 0) \propto e^{-(x - x_0)^2/4\sigma^2} e^{ik_0x}$ is projected on the first
+40 eigenstates, $c_n = \int \psi_n \Psi\,dx$, and evolves as $\Psi(x,t) = \sum_n c_n \psi_n(x) e^{-iE_nt/\hbar}$.
+In the empty well the packet comes back whole after $T_{rev} = 2\pi\hbar/E_1$.
 
 ## How the solver works
 
@@ -345,6 +396,8 @@ tiling. They run on every release before anything is published.
 | Finite square well | Bound states below the edges with tails reaching into the walls of the well |
 | Stepped harmonic approximation | Almost equally spaced levels, as for $\tfrac12 m\omega^2 x^2$ |
 | Kronig–Penney | Allowed bands of eight levels separated by gaps |
+| Linear ramp | Levels crowd together as E grows, like the Airy states of a particle in a uniform field |
+| Delta spike in the middle | Even states are pushed up by the spike; odd states, with a node at the spike, do not feel it |
 
 ## Files, links and shortcuts
 
@@ -392,24 +445,28 @@ npm test                    # JavaScript solver, golden data and CLI (Vitest)
 pip install -e ".[dev]" && python -m pytest -q    # Python edition
 cargo test                  # Rust edition
 npm run golden              # rewrite tests/golden.json from the JavaScript solver
+npm run build && npm run screens   # README pictures from the built site (Playwright)
 cargo build --release && node tools/cli_parity.mjs   # same output in all three editions
 ```
 
 ```
 quantum/
 ├── src/
-│   ├── physics/solver.js        the solver: Numerov, node counting, eigenstates, observables
-│   ├── components/              Plot, Ladder, PotentialTable, PhiTable (the web app)
-│   ├── lib/io.js · presets.js · i18n.js · App.jsx · styles.css
+│   ├── physics/solver.js        the solver: Numerov, node counting, eigenstates, observables, scattering, packets
+│   ├── physics/jobs.js · worker.js   heavy work in a Web Worker
+│   ├── components/              Plot, Ladder, PotentialTable, PhiTable, ScatterChart (the web app)
+│   ├── lib/io.js · useJob.js · presets.js · i18n.js · App.jsx · styles.css
 │   └── qwell/                   Python edition: solver.py, cli.py, fmt.py, gui.py, server.py, presets.py, config.py
 ├── js/                          Node edition: qwell.js (library), commands.js + cli.js (CLI)
 ├── rust/                        Rust edition: lib.rs (library + tests), cli.rs + fmt.rs (CLI), main.rs + qw.rs (qwell, qw)
+├── build.rs                     bundles web/ into the Rust binary when present
 ├── tests/
 │   ├── golden.json              reference results shared by all three editions
 │   ├── solver.test.js · golden.test.js
 │   └── test_core.py
 ├── packaging/                   PyInstaller desktop build
-├── tools/make_golden.mjs · cli_parity.mjs
+├── public/                      icons, manifest and service worker (offline use)
+├── tools/make_golden.mjs · cli_parity.mjs · screenshots.mjs
 ├── package.json · pyproject.toml · Cargo.toml
 └── .github/workflows/release.yml
 ```
@@ -423,7 +480,8 @@ gh workflow run release.yml -f version=vX.Y.Z -f title="short title"
 ```
 
 It checks that `src/qwell/__init__.py`, `package.json` and `Cargo.toml` carry the same version, runs
-the JavaScript, Python and Rust tests and the command-line parity check, builds the web app, publishes it to GitHub Pages, builds the
+the JavaScript, Python and Rust tests and the command-line parity check, builds the web app, takes the
+README pictures from it, publishes both to GitHub Pages, builds the
 portable desktop apps for Windows, Linux and macOS, creates the GitHub Release and publishes to PyPI,
 npm and crates.io through Trusted Publishing. A version already on a registry is skipped, and a desktop
 platform that does not build is left out of the release instead of failing it.

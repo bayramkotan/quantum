@@ -5,8 +5,8 @@
 
 use crate::fmt::{base64, expo, fixed, js_number, pad_end, sig, table_lines, to_json};
 use crate::{
-    analytic_level, eigenstate, fixed_energy, max_resolvable_level, precision, search_from, spectrum, Block, Direction,
-    Problem, Search, State,
+    analytic_level, eigenstate, fixed_energy, max_resolvable_level, packet_coefficients, precision, scatter_sweep, search_from,
+    spectrum, transmission, Block, Delta, Direction, Problem, Scatter, Search, State,
 };
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -17,7 +17,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const LIVE_URL: &str = "https://bayramkotan.github.io/quantum/";
 const REPO_URL: &str = "https://github.com/bayramkotan/quantum";
 
-pub const COMMANDS: [(&str, &str, &str); 22] = [
+pub const COMMANDS: [(&str, &str, &str); 23] = [
     ("levels", "the first energy levels", "qwell levels [--count N]"),
     ("search", "eigenstate found from --energy, up or down (\"Find the function\")", "qwell search [-E X] [--direction increase|decrease]"),
     ("state", "eigenstate number N with all its observables", "qwell state N [--csv FILE]"),
@@ -27,8 +27,9 @@ pub const COMMANDS: [(&str, &str, &str); 22] = [
     ("table", "ψ value table (0–9999 and 10000–10199)", "qwell table [N] [--range main|ext] [--from I] [--to J] [--step K]"),
     ("bands", "energy bands and gaps of a periodic potential", "qwell bands [--count N]"),
     ("tunnel", "probability in the classically forbidden region, level by level", "qwell tunnel [--count N]"),
+    ("scatter", "transmission T(E) and reflection R(E) with the walls taken away", "qwell scatter [--from E1] [--to E2] [--count N] [--out FILE]"),
     ("analytic", "numerical levels against the empty-well formula", "qwell analytic [--count N]"),
-    ("evolve", "time evolution of a superposition of levels", "qwell evolve 1,2[,3…] [--t-end T] [--frames F] [--out FILE] [--step K]"),
+    ("evolve", "time evolution of a superposition of levels", "qwell evolve 1,2[,3…] | --packet X0:SIGMA:K0 [--count M] [--t-end T] [--frames F] [--out FILE] [--step K]"),
     ("export", "levels or states as CSV or JSON", "qwell export [--what levels|states] [--format csv|json] [--count N] [--step K] [--out FILE]"),
     ("config", "settings files: new, show, check", "qwell config new [FILE] | config show | config check FILE"),
     ("share", "link that opens these settings in the web app", "qwell share [--open]"),
@@ -42,25 +43,28 @@ pub const COMMANDS: [(&str, &str, &str); 22] = [
     ("help", "help for a command", "qwell help [COMMAND]"),
 ];
 
-const OPTIONS: [(&str, &str); 27] = [
+const OPTIONS: [(&str, &str); 30] = [
     ("--preset NAME", "start from a built-in example (see: qwell presets)"),
     ("--config FILE", "settings saved by the web app (quantum-config.json)"),
     ("-E, --energy X", "energy E (default 4)"),
     ("--lo X, --ls X", "walls of the infinite well (default 0 and 20)"),
     ("--mass N", "mass exponent, m = 10^N (default 0)"),
-    ("--block V:X0:XS", "potential block; repeat for several"),
+    ("--block V:X0:XS[:V2]", "potential block, flat or a ramp from V to V2; repeat for several"),
+    ("--delta S:X", "delta spike of strength S at X; repeat for several"),
     ("--periodic", "repeat the block pattern across the well"),
     ("--precision 1|2|3", "bisection tolerance 1e-6, 1e-9, 1e-12 (default 2)"),
     ("--direction D", "increase | decrease (default increase)"),
     ("--level N", "level number (same as the N after state, plot, table)"),
     ("--count N", "number of levels"),
     ("--levels LIST", "levels for evolve, e.g. 1,2"),
+    ("--packet X0:SIGMA:K0", "evolve: start from a Gaussian wave packet"),
     ("--t-end T", "evolve: end time (default one slowest beat period)"),
     ("--frames F", "evolve: number of time steps (default 40)"),
     ("--width W, --height H", "plot size in characters (default 72 × 21)"),
     ("--only psi|prob", "plot: draw only ψ or only |ψ|²"),
     ("--range main|ext", "table: the well (0–9999) or past the wall (10000–10199)"),
     ("--from I, --to J, --step K", "table / export / evolve: grid indices and stride"),
+    ("--from E1, --to E2", "scatter: energy range"),
     ("--what levels|states", "export: what to write (default levels)"),
     ("--format csv|json", "export: file format (default csv)"),
     ("--out FILE", "write to a file instead of the terminal"),
@@ -72,7 +76,7 @@ const OPTIONS: [(&str, &str); 27] = [
     ("-v, --version", "version"),
 ];
 
-const PRESET_NOTES: [(&str, &str); 8] = [
+const PRESET_NOTES: [(&str, &str); 10] = [
     ("default", "step and barrier (the start-up set-up)"),
     ("empty", "empty infinite well"),
     ("barrier", "single barrier, tunnelling"),
@@ -81,6 +85,8 @@ const PRESET_NOTES: [(&str, &str); 8] = [
     ("finiteWell", "finite square well"),
     ("harmonic", "stepped harmonic approximation"),
     ("kronig", "Kronig–Penney lattice, energy bands"),
+    ("ramp", "linear ramp across the well"),
+    ("delta", "one delta spike in the middle"),
 ];
 
 enum Fail {
@@ -146,7 +152,8 @@ pub fn default_config() -> Map<String, Value> {
         "E": 4, "Lo": 0, "Ls": 20, "massExponent": 0, "variable": "energy", "direction": "increase",
         "precision": 2, "drawMode": "line", "periodic": false, "levelCount": 16, "view": "diagram",
         "showPsi": true, "showProb": true, "showForbidden": true, "showAll": false,
-        "blocks": [block_json(2.0, 8.0, 15.0), block_json(5.0, 5.0, 8.0)]
+        "blocks": [block_json(2.0, 8.0, 15.0), block_json(5.0, 5.0, 8.0)],
+        "deltas": []
     });
     v.as_object().unwrap().clone()
 }
@@ -194,6 +201,14 @@ pub fn presets() -> Vec<(&'static str, Map<String, Value>)> {
                 ("levelCount", json!(24)),
             ]),
         ),
+        (
+            "ramp",
+            with(vec![("E", num(0.5)), ("blocks", json!([{"v": 0, "x0": 0, "xs": 20, "v2": 2}])), ("levelCount", json!(12))]),
+        ),
+        (
+            "delta",
+            with(vec![("E", num(0.1)), ("blocks", json!([])), ("deltas", json!([{"s": 1, "x": 10}])), ("levelCount", json!(12))]),
+        ),
     ]
 }
 
@@ -235,12 +250,33 @@ pub fn sanitise(raw: &Map<String, Value>) -> Map<String, Value> {
         let blocks: Vec<Value> = arr
             .iter()
             .filter_map(|b| {
+                if !b.is_object() {
+                    return None;
+                }
                 let g = |k: &str| b.get(k).and_then(number_of);
-                Some(block_json(g("v")?.abs(), g("x0")?, g("xs")?))
+                let mut o = block_json(g("v")?.abs(), g("x0")?, g("xs")?);
+                if let Some(v2) = g("v2") {
+                    o.as_object_mut().unwrap().insert("v2".into(), num(v2.abs()));
+                }
+                Some(o)
+            })
+            .take(256)
+            .collect();
+        out.insert("blocks".into(), Value::Array(blocks));
+    }
+    if let Some(Value::Array(arr)) = raw.get("deltas") {
+        let deltas: Vec<Value> = arr
+            .iter()
+            .filter_map(|d| {
+                if !d.is_object() {
+                    return None;
+                }
+                let g = |k: &str| d.get(k).and_then(number_of);
+                Some(json!({"s": num(g("s")?.abs()), "x": num(g("x")?)}))
             })
             .take(64)
             .collect();
-        out.insert("blocks".into(), Value::Array(blocks));
+        out.insert("deltas".into(), Value::Array(deltas));
     }
     let f = |m: &Map<String, Value>, k: &str| m[k].as_f64().unwrap();
     out.insert("E".into(), num(f(&out, "E").abs()));
@@ -253,15 +289,17 @@ struct Args {
     command: Option<String>,
     positionals: Vec<String>,
     blocks: Vec<Value>,
+    deltas: Vec<Value>,
     flags: HashMap<&'static str, Value>,
 }
 
-const VALUE_FLAGS: [(&str, &str); 25] = [
+const VALUE_FLAGS: [(&str, &str); 26] = [
     ("--preset", "preset"), ("--config", "config"), ("-E", "E"), ("--energy", "E"), ("--lo", "Lo"), ("--ls", "Ls"),
     ("--mass", "massExponent"), ("--precision", "precision"), ("--direction", "direction"), ("--level", "level"),
     ("--count", "count"), ("--csv", "csv"), ("--levels", "levels"), ("--t-end", "tEnd"), ("--frames", "frames"),
     ("--width", "width"), ("--height", "height"), ("--only", "only"), ("--range", "range"), ("--from", "from"),
     ("--to", "to"), ("--step", "step"), ("--what", "what"), ("--format", "format"), ("--out", "out"),
+    ("--packet", "packet"),
 ];
 const NUMERIC: [&str; 14] = ["E", "Lo", "Ls", "massExponent", "precision", "level", "count", "tEnd", "frames", "width", "height", "from", "to", "step"];
 const BOOL_FLAGS: [(&str, &str); 6] = [("--json", "json"), ("--periodic", "periodic"), ("--open", "open"), ("--check", "check"), ("-h", "help"), ("--help", "help")];
@@ -282,7 +320,7 @@ fn is_negative_number(a: &str) -> bool {
 }
 
 fn parse_args(argv: &[String]) -> R<Args> {
-    let mut a = Args { command: None, positionals: vec![], blocks: vec![], flags: HashMap::new() };
+    let mut a = Args { command: None, positionals: vec![], blocks: vec![], deltas: vec![], flags: HashMap::new() };
     let mut i = 0;
     while i < argv.len() {
         let arg = argv[i].as_str();
@@ -298,14 +336,28 @@ fn parse_args(argv: &[String]) -> R<Args> {
         } else if arg == "--block" {
             let Some(val) = argv.get(i + 1) else { return usage("--block needs a value") };
             let parts: Vec<&str> = val.split(':').collect();
-            if parts.len() != 3 {
-                return usage(format!("--block wants V:X0:XS, got {val}"));
+            if parts.len() != 3 && parts.len() != 4 {
+                return usage(format!("--block wants V:X0:XS or V:X0:XS:V2, got {val}"));
             }
-            let mut n = [0.0; 3];
+            let mut n = [0.0; 4];
             for (j, p) in parts.iter().enumerate() {
                 n[j] = to_number(p, "--block")?;
             }
-            a.blocks.push(json!({"v": num(n[0]), "x0": num(n[1]), "xs": num(n[2])}));
+            if parts.len() == 4 {
+                a.blocks.push(json!({"v": num(n[0]), "x0": num(n[1]), "xs": num(n[2]), "v2": num(n[3])}));
+            } else {
+                a.blocks.push(json!({"v": num(n[0]), "x0": num(n[1]), "xs": num(n[2])}));
+            }
+            i += 1;
+        } else if arg == "--delta" {
+            let Some(val) = argv.get(i + 1) else { return usage("--delta needs a value") };
+            let parts: Vec<&str> = val.split(':').collect();
+            if parts.len() != 2 {
+                return usage(format!("--delta wants S:X, got {val}"));
+            }
+            let sv = to_number(parts[0], "--delta")?;
+            let x = to_number(parts[1], "--delta")?;
+            a.deltas.push(json!({"s": num(sv), "x": num(x)}));
             i += 1;
         } else if arg.starts_with('-') && !is_negative_number(arg) {
             return usage(format!("unknown option {arg}"));
@@ -370,6 +422,9 @@ fn build_config(a: &Args) -> R<Map<String, Value>> {
     if !a.blocks.is_empty() {
         cfg.insert("blocks".into(), Value::Array(a.blocks.clone()));
     }
+    if !a.deltas.is_empty() {
+        cfg.insert("deltas".into(), Value::Array(a.deltas.clone()));
+    }
     match cfg.get("direction").and_then(|v| v.as_str()) {
         Some("increase") | Some("decrease") => {}
         _ => return usage("--direction must be increase or decrease"),
@@ -394,19 +449,40 @@ fn blocks_of(c: &Map<String, Value>) -> Vec<Block> {
         .as_array()
         .map(|arr| {
             arr.iter()
-                .map(|b| Block::new(b["v"].as_f64().unwrap(), b["x0"].as_f64().unwrap(), b["xs"].as_f64().unwrap()))
+                .map(|b| {
+                    let (v, x0, xs) = (b["v"].as_f64().unwrap(), b["x0"].as_f64().unwrap(), b["xs"].as_f64().unwrap());
+                    match b.get("v2").and_then(|x| x.as_f64()) {
+                        Some(v2) => Block::ramp(v, x0, xs, v2),
+                        None => Block::new(v, x0, xs),
+                    }
+                })
                 .collect()
         })
         .unwrap_or_default()
 }
 
+fn deltas_of(c: &Map<String, Value>) -> Vec<Delta> {
+    c.get("deltas")
+        .and_then(|d| d.as_array())
+        .map(|arr| arr.iter().map(|d| Delta { s: d["s"].as_f64().unwrap(), x: d["x"].as_f64().unwrap() }).collect())
+        .unwrap_or_default()
+}
+
 fn problem_of(c: &Map<String, Value>) -> Problem {
-    Problem::new(cf(c, "Lo"), cf(c, "Ls"), &blocks_of(c), cf(c, "massExponent"), c["periodic"].as_bool().unwrap_or(false)).unwrap()
+    Problem::with_deltas(
+        cf(c, "Lo"),
+        cf(c, "Ls"),
+        &blocks_of(c),
+        &deltas_of(c),
+        cf(c, "massExponent"),
+        c["periodic"].as_bool().unwrap_or(false),
+    )
+    .unwrap()
 }
 
 fn physics(c: &Map<String, Value>) -> Value {
     let mut m = Map::new();
-    for k in ["E", "Lo", "Ls", "massExponent", "precision", "direction", "periodic", "blocks"] {
+    for k in ["E", "Lo", "Ls", "massExponent", "precision", "direction", "periodic", "blocks", "deltas"] {
         m.insert(k.into(), c[k].clone());
     }
     Value::Object(m)
@@ -447,12 +523,14 @@ fn pretty(v: &Value) -> Vec<String> {
 
 fn header(c: &Map<String, Value>, p: &Problem) -> String {
     let n = p.blocks.len();
+    let d = p.deltas.len();
     format!(
-        "qwell {VERSION} · Lo = {}, Ls = {}, m = 10^{}, {n} block{}{}",
+        "qwell {VERSION} · Lo = {}, Ls = {}, m = 10^{}, {n} block{}{}{}",
         sig(cf(c, "Lo")),
         sig(cf(c, "Ls")),
         js_number(cf(c, "massExponent")),
         if n == 1 { "" } else { "s" },
+        if d > 0 { format!(", {d} delta{}", if d == 1 { "" } else { "s" }) } else { String::new() },
         if c["periodic"].as_bool().unwrap_or(false) { ", periodic" } else { "" }
     )
 }
@@ -620,12 +698,27 @@ fn plot_lines(p: &Problem, st: &State, w: usize, h: usize, only: Option<&str>) -
 fn potential_lines(c: &Map<String, Value>, p: &Problem, w: usize) -> Vec<String> {
     let h = 8usize;
     let mut lines = vec![header(c, p)];
-    if p.blocks.is_empty() {
+    if p.blocks.is_empty() && p.deltas.is_empty() {
         lines.push("  no blocks: V = 0 everywhere inside the walls".into());
-    } else {
-        let rows: Vec<Vec<String>> =
-            p.blocks.iter().enumerate().map(|(k, b)| vec![(k + 1).to_string(), sig(b.v), sig(b.x0), sig(b.xs)]).collect();
-        lines.extend(table_lines(&["block", "V", "x0", "xs"], &rows));
+    } else if !p.blocks.is_empty() {
+        let ramps = p.blocks.iter().any(|b| b.v2.is_some());
+        if ramps {
+            let rows: Vec<Vec<String>> = p
+                .blocks
+                .iter()
+                .enumerate()
+                .map(|(k, b)| vec![(k + 1).to_string(), sig(b.v), b.v2.map(sig).unwrap_or_else(|| "—".into()), sig(b.x0), sig(b.xs)])
+                .collect();
+            lines.extend(table_lines(&["block", "V", "V2", "x0", "xs"], &rows));
+        } else {
+            let rows: Vec<Vec<String>> =
+                p.blocks.iter().enumerate().map(|(k, b)| vec![(k + 1).to_string(), sig(b.v), sig(b.x0), sig(b.xs)]).collect();
+            lines.extend(table_lines(&["block", "V", "x0", "xs"], &rows));
+        }
+    }
+    if !p.deltas.is_empty() {
+        let rows: Vec<Vec<String>> = p.deltas.iter().enumerate().map(|(k, d)| vec![(k + 1).to_string(), sig(d.s), sig(d.x)]).collect();
+        lines.extend(table_lines(&["delta", "S", "x"], &rows));
     }
     if p.period > 0.0 {
         lines.push(format!("  periodic: the pattern repeats every {} ({} cells)", sig(p.period), js_number(js_round(p.l / p.period))));
@@ -684,7 +777,7 @@ fn cmd_state(a: &Args, c: &Map<String, Value>, p: &Problem, tol: f64, kind: &str
     let st = match kind {
         "state" => eigenstate(p, level_arg(a)?.unwrap_or(1), tol),
         "search" => {
-            let plain = Args { command: None, positionals: vec![], blocks: vec![], flags: HashMap::new() };
+            let plain = Args { command: None, positionals: vec![], blocks: vec![], deltas: vec![], flags: HashMap::new() };
             resolve_state(&plain, c, p, tol)?
         }
         _ => fixed_energy(p, cf(c, "E"), 10f64.powf(-(precision(cf(c, "precision") as u8).unwrap().0 as f64))),
@@ -724,8 +817,21 @@ fn cmd_plot(a: &Args, c: &Map<String, Value>, p: &Problem, tol: f64) -> R<Vec<St
 fn cmd_potential(a: &Args, c: &Map<String, Value>, p: &Problem) -> R<Vec<String>> {
     let w = int_flag(a, "width", 72.0, 20.0, 400.0)?;
     if flag_b(a, "json") {
-        let blocks: Vec<Value> = p.blocks.iter().map(|b| block_json(b.v, b.x0, b.xs)).collect();
-        return Ok(pretty(&json!({"version": VERSION, "config": physics(c), "blocks": blocks, "period": num(p.period), "vMin": num(p.v_min), "vMax": num(p.v_max)})));
+        let blocks: Vec<Value> = p
+            .blocks
+            .iter()
+            .map(|b| {
+                let mut o = block_json(b.v, b.x0, b.xs);
+                if let Some(v2) = b.v2 {
+                    o.as_object_mut().unwrap().insert("v2".into(), num(v2));
+                }
+                o
+            })
+            .collect();
+        let deltas: Vec<Value> = p.deltas.iter().map(|d| json!({"s": num(d.s), "x": num(d.x)})).collect();
+        return Ok(pretty(
+            &json!({"version": VERSION, "config": physics(c), "blocks": blocks, "deltas": deltas, "period": num(p.period), "vMin": num(p.v_min), "vMax": num(p.v_max)}),
+        ));
     }
     Ok(potential_lines(c, p, w))
 }
@@ -814,6 +920,55 @@ fn cmd_tunnel(a: &Args, c: &Map<String, Value>, p: &Problem, tol: f64) -> R<Vec<
     Ok(out)
 }
 
+fn scatter_json(s: &Scatter) -> Value {
+    json!({"E": num(s.e), "T": num(s.t), "R": num(s.r)})
+}
+
+fn cmd_scatter(a: &Args, c: &Map<String, Value>, p: &Problem) -> R<Vec<String>> {
+    let count = int_flag(a, "count", 40.0, 2.0, 2000.0)?;
+    let e = cf(c, "E");
+    let top = p.v_max.max(e);
+    let to = flag_f(a, "to").unwrap_or(if top > 0.0 { 2.0 * top } else { 1.0 });
+    let from = flag_f(a, "from").unwrap_or(to / count as f64);
+    if !(from > 0.0) || !(to > from) {
+        return usage("scatter wants energies 0 < --from < --to");
+    }
+    let k_max = PI / (12.0 * p.dx);
+    let e_max = (k_max * k_max) / (2.0 * p.mass);
+    if to > e_max {
+        return usage(format!("--to is beyond the grid resolution (at most {})", sig(e_max)));
+    }
+    let points = scatter_sweep(p, from, to, count);
+    let at = if e > 0.0 { Some(transmission(p, e)) } else { None };
+    let out_path = flag_s(a, "out");
+    if let Some(path) = &out_path {
+        let mut text = String::from("E,T,R\n");
+        for s in &points {
+            text.push_str(&format!("{},{},{}\n", expo(s.e, 15), expo(s.t, 15), expo(s.r, 15)));
+        }
+        write_file(path, &text)?;
+    }
+    let mut out = vec![];
+    if flag_b(a, "json") {
+        let pts: Vec<Value> = points.iter().map(scatter_json).collect();
+        let at_v = at.as_ref().map(scatter_json).unwrap_or(Value::Null);
+        out.extend(pretty(&json!({"version": VERSION, "config": physics(c), "at": at_v, "from": num(from), "to": num(to), "points": pts})));
+    } else {
+        out.push(header(c, p));
+        out.push("  scattering: walls taken away, V = 0 outside [Lo, Ls], wave coming in from the left".into());
+        if let Some(s) = &at {
+            out.push(format!("  at E = {}: T = {}, R = {}", sig(s.e), sig(s.t), sig(s.r)));
+        }
+        let t: Vec<Vec<String>> =
+            points.iter().map(|s| vec![sig(s.e), sig(s.t), sig(s.r), "#".repeat(js_round(s.t * 20.0) as usize)]).collect();
+        out.extend(table_lines(&["E", "T", "R", "T  0 ─────────── 1"], &t));
+    }
+    if let Some(path) = out_path {
+        out.push(format!("written {path}"));
+    }
+    Ok(out)
+}
+
 fn cmd_analytic(a: &Args, c: &Map<String, Value>, p: &Problem, tol: f64) -> R<Vec<String>> {
     let count = int_flag(a, "count", 10.0, 1.0, 60.0)?;
     let rows: Vec<(usize, f64, f64, f64)> = spectrum(p, count, tol, 0)
@@ -853,14 +1008,50 @@ fn parse_level_list(s: &str) -> R<Vec<usize>> {
     Ok(ns)
 }
 
+fn parse_packet(s: &str) -> R<(f64, f64, f64)> {
+    let parts: Vec<&str> = s.split(':').collect();
+    if parts.len() != 3 {
+        return usage(format!("--packet wants X0:SIGMA:K0, got {s}"));
+    }
+    let x0 = to_number(parts[0], "--packet")?;
+    let sigma = to_number(parts[1], "--packet")?;
+    let k0 = to_number(parts[2], "--packet")?;
+    if !(sigma > 0.0) {
+        return usage("--packet: SIGMA must be positive");
+    }
+    Ok((x0, sigma, k0))
+}
+
 fn cmd_evolve(a: &Args, c: &Map<String, Value>, p: &Problem, tol: f64) -> R<Vec<String>> {
     let list = a.positionals.first().cloned().or_else(|| flag_s(a, "levels"));
-    let Some(list) = list else { return usage("evolve needs levels, e.g. qwell evolve 1,2") };
-    let ns = parse_level_list(&list)?;
-    let states: Vec<State> = ns.iter().map(|&n| eigenstate(p, n, tol)).collect();
+    let ns: Vec<usize>;
+    let states: Vec<State>;
+    let c_a: Vec<f64>;
+    let c_b: Vec<f64>;
+    let mut packet: Option<(f64, f64, f64, f64)> = None;
+    if let Some(spec) = flag_s(a, "packet") {
+        if list.is_some() {
+            return usage("evolve takes either levels or --packet, not both");
+        }
+        let (x0, sigma, k0) = parse_packet(&spec)?;
+        let basis = int_flag(a, "count", 40.0, 1.0, 60.0)?;
+        let r = packet_coefficients(p, x0, sigma, k0, basis, tol);
+        ns = r.states.iter().map(|s| s.n.unwrap()).collect();
+        states = r.states;
+        c_a = r.c_re;
+        c_b = r.c_im;
+        packet = Some((x0, sigma, k0, r.captured));
+    } else {
+        let Some(list) = list else { return usage("evolve needs levels, e.g. qwell evolve 1,2, or --packet X0:SIGMA:K0") };
+        ns = parse_level_list(&list)?;
+        states = ns.iter().map(|&n| eigenstate(p, n, tol)).collect();
+        c_a = vec![1.0 / (states.len() as f64).sqrt(); states.len()];
+        c_b = vec![0.0; states.len()];
+    }
     let es: Vec<f64> = states.iter().map(|s| s.energy).collect();
     let spread = es.iter().cloned().fold(f64::NEG_INFINITY, f64::max) - es.iter().cloned().fold(f64::INFINITY, f64::min);
-    let t_end = flag_f(a, "tEnd").unwrap_or((2.0 * PI) / if spread > 0.0 { spread } else { es[0] });
+    let default_end = if packet.is_some() { (2.0 * PI) / es[0] } else { (2.0 * PI) / if spread > 0.0 { spread } else { es[0] } };
+    let t_end = flag_f(a, "tEnd").unwrap_or(default_end);
     if !(t_end > 0.0) {
         return usage("--t-end must be positive");
     }
@@ -868,7 +1059,6 @@ fn cmd_evolve(a: &Args, c: &Map<String, Value>, p: &Problem, tol: f64) -> R<Vec<
     let step = int_flag(a, "step", 10.0, 1.0, 100000.0)?;
     let out_path = flag_s(a, "out");
     let (n, dx, lo) = (p.n, p.dx, p.lo);
-    let coef = 1.0 / (states.len() as f64).sqrt();
     let mid = (p.lo + p.ls) / 2.0;
     let mut summary: Vec<(usize, f64, f64, f64, f64)> = vec![];
     let mut csv = String::from("frame,t,i,x,prob,re\n");
@@ -878,9 +1068,11 @@ fn cmd_evolve(a: &Args, c: &Map<String, Value>, p: &Problem, tol: f64) -> R<Vec<
         let t = (t_end * f as f64) / frames as f64;
         re.iter_mut().for_each(|x| *x = 0.0);
         im.iter_mut().for_each(|x| *x = 0.0);
-        for st in &states {
-            let cr = coef * (-st.energy * t).cos();
-            let ci = coef * (-st.energy * t).sin();
+        for (k, st) in states.iter().enumerate() {
+            let co = (-st.energy * t).cos();
+            let si = (-st.energy * t).sin();
+            let cr = c_a[k] * co - c_b[k] * si;
+            let ci = c_a[k] * si + c_b[k] * co;
             for i in 0..=n {
                 re[i] += cr * st.psi[i];
                 im[i] += ci * st.psi[i];
@@ -912,11 +1104,33 @@ fn cmd_evolve(a: &Args, c: &Map<String, Value>, p: &Problem, tol: f64) -> R<Vec<
             .map(|s| json!({"frame": s.0, "t": num(s.1), "meanX": num(s.2), "deltaX": num(s.3), "left": num(s.4)}))
             .collect();
         let energies: Vec<Value> = es.iter().map(|e| num(*e)).collect();
-        out.extend(pretty(&json!({"version": VERSION, "config": physics(c), "levels": ns, "energies": energies, "tEnd": num(t_end), "frames": fr})));
+        let mut doc = Map::new();
+        doc.insert("version".into(), json!(VERSION));
+        doc.insert("config".into(), physics(c));
+        if let Some((x0, sigma, k0, captured)) = packet {
+            doc.insert("packet".into(), json!({"x0": num(x0), "sigma": num(sigma), "k0": num(k0), "captured": num(captured)}));
+        }
+        doc.insert("levels".into(), json!(ns));
+        doc.insert("energies".into(), Value::Array(energies));
+        doc.insert("tEnd".into(), num(t_end));
+        doc.insert("frames".into(), Value::Array(fr));
+        out.extend(pretty(&Value::Object(doc)));
     } else {
         let names: Vec<String> = ns.iter().map(|k| k.to_string()).collect();
         out.push(header(c, p));
-        out.push(format!("  Ψ = (ψ{}) / √{},  t from 0 to {} in {frames} steps", names.join(" + ψ"), ns.len(), sig(t_end)));
+        if let Some((x0, sigma, k0, captured)) = packet {
+            out.push(format!(
+                "  Ψ(0) = Gaussian packet x0 = {}, σ = {}, k0 = {} in {} levels ({} % of it kept),  t from 0 to {} in {frames} steps",
+                sig(x0),
+                sig(sigma),
+                sig(k0),
+                ns.len(),
+                sig(captured * 100.0),
+                sig(t_end)
+            ));
+        } else {
+            out.push(format!("  Ψ = (ψ{}) / √{},  t from 0 to {} in {frames} steps", names.join(" + ψ"), ns.len(), sig(t_end)));
+        }
         let t: Vec<Vec<String>> = summary
             .iter()
             .map(|s| vec![s.0.to_string(), sig(s.1), sig(s.2), sig(s.3), format!("{} %", sig(s.4 * 100.0))])
@@ -1050,10 +1264,42 @@ fn check_config(path: &str) -> (Vec<String>, Vec<String>) {
             if n[0] < 0.0 {
                 warnings.push(format!("block {}: negative height {} is used as {}", k + 1, sig(n[0]), sig(-n[0])));
             }
+            match b.get("v2") {
+                None | Some(Value::Null) => {}
+                Some(v2) if !finite(Some(v2)) => errors.push(format!("block {}: v2 must be a number", k + 1)),
+                Some(v2) => {
+                    let v2 = number_of(v2).unwrap();
+                    if v2 < 0.0 {
+                        warnings.push(format!("block {}: negative v2 {} is used as {}", k + 1, sig(v2), sig(-v2)));
+                    }
+                }
+            }
             if !(n[2] > n[1]) {
                 errors.push(format!("block {}: xs must be greater than x0", k + 1));
             } else if n[2] <= cf(&c, "Lo") || n[1] >= cf(&c, "Ls") {
                 warnings.push(format!("block {}: lies outside the well and has no effect", k + 1));
+            }
+        }
+    }
+    if let Some(d) = raw.get("deltas") {
+        if !d.is_array() {
+            errors.push("deltas must be a list".into());
+        }
+    }
+    if let Some(Value::Array(deltas)) = raw.get("deltas") {
+        for (k, d) in deltas.iter().enumerate() {
+            let vals: Vec<Option<&Value>> = ["s", "x"].iter().map(|key| d.get(key)).collect();
+            if !vals.iter().all(|v| finite(*v)) {
+                errors.push(format!("delta {}: s and x must be numbers", k + 1));
+                continue;
+            }
+            let sv = number_of(vals[0].unwrap()).unwrap();
+            let x = number_of(vals[1].unwrap()).unwrap();
+            if sv < 0.0 {
+                warnings.push(format!("delta {}: negative strength {} is used as {}", k + 1, sig(sv), sig(-sv)));
+            }
+            if x <= cf(&c, "Lo") || x >= cf(&c, "Ls") {
+                warnings.push(format!("delta {}: lies on or outside the walls and has no effect", k + 1));
             }
         }
     }
@@ -1143,7 +1389,7 @@ fn cmd_presets(a: &Args) -> R<Vec<String>> {
 }
 
 const COMPLETION_VALUES: [(&str, &[&str]); 7] = [
-    ("--preset", &["default", "empty", "barrier", "doubleWell", "step", "finiteWell", "harmonic", "kronig"]),
+    ("--preset", &["default", "empty", "barrier", "doubleWell", "step", "finiteWell", "harmonic", "kronig", "ramp", "delta"]),
     ("--direction", &["increase", "decrease"]),
     ("--precision", &["1", "2", "3"]),
     ("--only", &["psi", "prob"]),
@@ -1151,9 +1397,9 @@ const COMPLETION_VALUES: [(&str, &[&str]); 7] = [
     ("--what", &["levels", "states"]),
     ("--format", &["csv", "json"]),
 ];
-const COMPLETION_OPTIONS: [&str; 31] = [
-    "--preset", "--config", "--energy", "--lo", "--ls", "--mass", "--block", "--periodic", "--precision", "--direction",
-    "--level", "--count", "--levels", "--t-end", "--frames", "--width", "--height", "--only", "--range", "--from", "--to",
+const COMPLETION_OPTIONS: [&str; 33] = [
+    "--preset", "--config", "--energy", "--lo", "--ls", "--mass", "--block", "--delta", "--periodic", "--precision", "--direction",
+    "--level", "--count", "--levels", "--packet", "--t-end", "--frames", "--width", "--height", "--only", "--range", "--from", "--to",
     "--step", "--what", "--format", "--out", "--csv", "--open", "--check", "--json", "--help", "--version",
 ];
 
@@ -1250,6 +1496,8 @@ fn main_help() -> Vec<String> {
             "  qwell search -E 4 --block 2:8:15 --block 5:5:8",
             "  qwell plot 3 --preset doubleWell",
             "  qwell evolve 1,2 --preset doubleWell",
+            "  qwell scatter --preset barrier",
+            "  qwell evolve --packet 6:1:2",
             "  qwell help evolve",
         ]
         .map(String::from),
@@ -1264,7 +1512,7 @@ fn command_help(name: &str) -> Option<Vec<String>> {
             String::new(),
             format!("Usage: {u}"),
             String::new(),
-            "Settings options (--preset, --config, -E, --lo, --ls, --mass, --block, --periodic, --precision) apply to every command that computes.".into(),
+            "Settings options (--preset, --config, -E, --lo, --ls, --mass, --block, --delta, --periodic, --precision) apply to every command that computes.".into(),
             "See: qwell --help".into(),
         ]
     })
@@ -1274,14 +1522,65 @@ fn command_help(name: &str) -> Option<Vec<String>> {
 
 const SETTINGS_FLAGS: [&str; 9] = ["preset", "config", "E", "Lo", "Ls", "massExponent", "precision", "direction", "periodic"];
 
-fn cmd_web(a: &Args) -> R<Vec<String>> {
-    let has = !a.blocks.is_empty() || SETTINGS_FLAGS.iter().any(|k| a.flags.contains_key(k));
-    let url = if has { share_url(&build_config(a)?) } else { LIVE_URL.to_string() };
+mod web_assets {
+    include!(concat!(env!("OUT_DIR"), "/web_assets.rs"));
+}
+
+fn mime(path: &str) -> &'static str {
+    match path.rsplit('.').next().unwrap_or("") {
+        "html" => "text/html; charset=utf-8",
+        "js" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "json" | "webmanifest" => "application/json",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Serves the bundled web app on 127.0.0.1 until Ctrl+C.
+fn serve_bundled(fragment: &str) -> R<()> {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").or_else(|e| runerr(format!("cannot start the local server: {e}")))?;
+    let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
+    let url = format!("http://127.0.0.1:{port}/{fragment}");
+    println!("qwell web app: {url}");
+    println!("Ctrl+C to stop");
     open_browser(&url);
-    Ok(vec![
-        format!("qwell web app: {url}"),
-        "The Rust edition opens the live app; `npx @bayramkotan/qwell web` or `pip install qwell && qwell web` run it offline.".into(),
-    ])
+    for stream in listener.incoming().flatten() {
+        let mut stream = stream;
+        let mut line = String::new();
+        if BufReader::new(&stream).read_line(&mut line).is_err() {
+            continue;
+        }
+        let path = line.split_whitespace().nth(1).unwrap_or("/");
+        let path = path.split(['?', '#']).next().unwrap_or("/").trim_start_matches('/');
+        let path = if path.is_empty() || path.ends_with('/') { format!("{path}index.html") } else { path.to_string() };
+        let reply = match web_assets::ASSETS.iter().find(|(p, _)| *p == path) {
+            Some((p, body)) => {
+                let mut r = format!("HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", mime(p), body.len()).into_bytes();
+                r.extend_from_slice(body);
+                r
+            }
+            None => b"HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\nConnection: close\r\n\r\nnot found".to_vec(),
+        };
+        let _ = stream.write_all(&reply);
+    }
+    Ok(())
+}
+
+fn cmd_web(a: &Args) -> R<Vec<String>> {
+    let has = !a.blocks.is_empty() || !a.deltas.is_empty() || SETTINGS_FLAGS.iter().any(|k| a.flags.contains_key(k));
+    let fragment = if has { share_url(&build_config(a)?)[LIVE_URL.len()..].to_string() } else { String::new() };
+    if !web_assets::ASSETS.is_empty() {
+        serve_bundled(&fragment)?;
+        return Ok(vec![]);
+    }
+    let url = format!("{LIVE_URL}{fragment}");
+    open_browser(&url);
+    Ok(vec![format!("qwell web app: {url}"), "This build has no bundled web app, so the live app opens.".into()])
 }
 
 fn cmd_info() -> Vec<String> {
@@ -1290,7 +1589,7 @@ fn cmd_info() -> Vec<String> {
         format!("qwell {VERSION} (Rust edition, crates.io qwell)"),
         format!("  built for   {}-{}", std::env::consts::OS, std::env::consts::ARCH),
         format!("  program     {exe}"),
-        "  web app     not bundled (qwell web opens the live app)".into(),
+        if web_assets::ASSETS.is_empty() { "  web app     not bundled (qwell web opens the live app)".into() } else { "  web app     bundled (qwell web works offline)".into() },
         format!("  live app    {LIVE_URL}"),
         format!("  source      {REPO_URL}"),
         "  also        pip install qwell (desktop window) · npm install -g @bayramkotan/qwell".into(),
@@ -1356,8 +1655,8 @@ pub fn execute(argv: &[String]) -> (i32, Vec<String>, Vec<String>) {
             }
             "info" => return Ok(cmd_info()),
             "web" => return cmd_web(&a),
-            "gui" => return runerr("the desktop window is in the Python edition (pip install qwell); try: qwell web"),
-            "levels" | "search" | "state" | "fixed" | "plot" | "potential" | "table" | "bands" | "tunnel" | "analytic"
+            "gui" => return cmd_web(&a),
+            "levels" | "search" | "state" | "fixed" | "plot" | "potential" | "table" | "bands" | "tunnel" | "scatter" | "analytic"
             | "evolve" | "export" => {}
             other => return Err(Fail::Usage(format!("unknown command {other}\nTry: qwell --help"))),
         }
@@ -1374,6 +1673,7 @@ pub fn execute(argv: &[String]) -> (i32, Vec<String>, Vec<String>) {
             "table" => cmd_table(&a, &c, &p, tol),
             "bands" => cmd_bands(&a, &c, &p, tol),
             "tunnel" => cmd_tunnel(&a, &c, &p, tol),
+            "scatter" => cmd_scatter(&a, &c, &p),
             "analytic" => cmd_analytic(&a, &c, &p, tol),
             "evolve" => cmd_evolve(&a, &c, &p, tol),
             _ => cmd_export(&a, &c, &p, tol),

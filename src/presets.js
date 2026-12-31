@@ -19,6 +19,7 @@ export const DEFAULT_CONFIG = {
     { v: 2, x0: 8, xs: 15 },
     { v: 5, x0: 5, xs: 8 },
   ],
+  deltas: [],
 }
 
 const harmonicBlocks = () => {
@@ -66,4 +67,6 @@ export const PRESETS = {
     Ls: 20,
     levelCount: 24,
   },
+  ramp: { ...DEFAULT_CONFIG, E: 0.5, blocks: [{ v: 0, x0: 0, xs: 20, v2: 2 }], levelCount: 12 },
+  delta: { ...DEFAULT_CONFIG, E: 0.1, blocks: [], deltas: [{ s: 1, x: 10 }], levelCount: 12 },
 }
