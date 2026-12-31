@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=qwell
+GenericName=Schrödinger equation solver
+GenericName[tr]=Schrödinger denklemi çözücü
+Comment=Infinite well, barriers, tunnelling, scattering and wave packets
+Comment[tr]=Sonsuz kuyu, bariyerler, tünelleme, saçılma ve dalga paketleri
+Exec=@EXEC@ %f
+Icon=qwell
+Terminal=false
+Categories=Education;Science;Physics;
+Keywords=quantum;schrodinger;physics;kuantum;fizik;
+MimeType=application/json;
+StartupWMClass=qwell

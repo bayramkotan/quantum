@@ -35,7 +35,7 @@ pub const COMMANDS: [(&str, &str, &str); 23] = [
     ("share", "link that opens these settings in the web app", "qwell share [--open]"),
     ("presets", "built-in examples; \"presets show NAME\" prints one", "qwell presets [show NAME]"),
     ("web", "open the interactive app in the browser", "qwell web"),
-    ("gui", "open the desktop window (Python edition)", "qwell gui"),
+    ("gui", "open the desktop app with its menu bar (Python edition; also qwell-gui)", "qwell gui [FILE.json]"),
     ("update", "update qwell to the latest release", "qwell update [--check]"),
     ("info", "version and installation details", "qwell info"),
     ("completion", "shell completion script: bash, zsh, fish, powershell", "qwell completion bash|zsh|fish|powershell"),
@@ -1522,6 +1522,9 @@ fn command_help(name: &str) -> Option<Vec<String>> {
 
 const SETTINGS_FLAGS: [&str; 9] = ["preset", "config", "E", "Lo", "Ls", "massExponent", "precision", "direction", "periodic"];
 
+const GUI_MISSING: &str =
+    "the desktop app comes with the Python edition: pip install qwell, then run qwell-gui (qwell web opens the app in the browser)";
+
 mod web_assets {
     include!(concat!(env!("OUT_DIR"), "/web_assets.rs"));
 }
@@ -1655,7 +1658,14 @@ pub fn execute(argv: &[String]) -> (i32, Vec<String>, Vec<String>) {
             }
             "info" => return Ok(cmd_info()),
             "web" => return cmd_web(&a),
-            "gui" => return cmd_web(&a),
+            "gui" => {
+                // the desktop app is the Python edition's qwell-gui; pass the options through
+                let rest: Vec<&String> = argv.iter().filter(|x| x.as_str() != "gui").collect();
+                return match std::process::Command::new("qwell-gui").args(rest).spawn() {
+                    Ok(_) => Ok(vec!["qwell: opening the desktop app (qwell-gui)".into()]),
+                    Err(_) => runerr(GUI_MISSING),
+                };
+            }
             "levels" | "search" | "state" | "fixed" | "plot" | "potential" | "table" | "bands" | "tunnel" | "scatter" | "analytic"
             | "evolve" | "export" => {}
             other => return Err(Fail::Usage(format!("unknown command {other}\nTry: qwell --help"))),

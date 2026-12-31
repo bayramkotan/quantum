@@ -1,6 +1,6 @@
 [package]
 name = "qwell"
-version = "0.0.5"
+version = "0.0.6"
 edition = "2021"
 rust-version = "1.70"
 description = "The one-dimensional Schrödinger equation in an infinite well: eigenstates, potential barriers, tunnelling and energy bands (solver and CLI)"

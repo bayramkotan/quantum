@@ -128,17 +128,22 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install . pyinstaller
+      # Inno Setup makes the Windows installer
+      - name: Inno Setup
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
       # A platform that does not build is skipped, not shown as a failed release
-      - name: Portable build (PyInstaller)
+      - name: Portable package and installer (PyInstaller)
         continue-on-error: true
         run: python packaging/build.py
       - uses: actions/upload-artifact@v5
         with:
           name: qwell-desktop-${{ matrix.os }}
           if-no-files-found: ignore
-          path: |
-            dist/*.zip
-            dist/*.tar.gz
+          path: dist/release/*
 
   release:
     needs: [web, desktop]
@@ -158,6 +163,7 @@ jobs:
         run: |
           awk -v v="## ${VERSION}" 'index($0, v) == 1 { on = 1; next } on && /^## v/ { exit } on { print }' CHANGELOG.md > notes.md
           printf '\n**Live:** https://bayramkotan.github.io/quantum/\n\n**Install:** `pip install qwell` · `cargo install qwell` · `npm install -g @bayramkotan/qwell` — then `qwell --help` (short name `qw`)\n' >> notes.md
+          printf '\n**Desktop app:** Windows `setup.exe` or portable `.zip` · Linux `.AppImage`, `.deb` or portable `.tar.gz` · macOS `.dmg` or portable `.zip` — or `pip install qwell` and run `qwell-gui`\n' >> notes.md
           ls -la out
           if gh release view "$VERSION" >/dev/null 2>&1; then
             gh release upload "$VERSION" out/* --clobber

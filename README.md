@@ -40,11 +40,12 @@ against one shared file of reference results, so they print the same numbers.
 | [crates.io](https://crates.io/crates/qwell) | `cargo install qwell` | Fast command line, Rust library |
 | [npm](https://www.npmjs.com/package/@bayramkotan/qwell) | `npm install -g @bayramkotan/qwell` | Command line, the web app offline (`qwell web`), JavaScript library |
 | [Web](https://bayramkotan.github.io/quantum/) | nothing to install | The full interactive app |
-| [Releases](https://github.com/bayramkotan/quantum/releases) | download and unzip | Portable desktop app for Windows, Linux and macOS |
+| [Releases](https://github.com/bayramkotan/quantum/releases) | installer or portable | Desktop app: Windows setup.exe / zip, Linux AppImage / deb / tar.gz, macOS dmg / zip |
 
 ## Contents
 
 - [Install](#install)
+- [Desktop app](#desktop-app)
 - [Command line](#command-line)
 - [As a library](#as-a-library)
 - [Features](#features)
@@ -63,14 +64,39 @@ against one shared file of reference results, so they print the same numbers.
 ## Install
 
 ```bash
-pip install qwell          # desktop app + CLI; run: qwell (or qw)
+pip install qwell          # desktop app + CLI; run: qwell-gui (desktop), qwell or qw (CLI)
 cargo install qwell        # CLI only, the fastest
 npm install -g @bayramkotan/qwell   # CLI + the web app offline; or: npx @bayramkotan/qwell
 ```
 
-`qwell` with no command opens the desktop window in the Python edition (the same interface as the web
-app, in a native window) and prints the first levels in the Rust and Node editions. `qwell web` serves
-the interactive app on your machine and opens it in the browser (Python and Node).
+`qwell-gui` opens the desktop app (Python edition). `qwell gui` does the same in every edition: the Rust
+and Node commands start `qwell-gui` when the Python edition is installed. `qwell web` serves the
+interactive app on your machine and opens it in the browser, offline, in all three editions.
+
+## Desktop app
+
+The desktop app is the full interactive app in a native window, with a menu bar and keyboard shortcuts:
+
+| Menu | What is in it |
+|---|---|
+| **File** | New (Ctrl+N), Open… (Ctrl+O), Open Recent, Save (Ctrl+S), Save As… (Ctrl+Shift+S), Export ▸ selected ψ CSV (Ctrl+E), plot PNG (Ctrl+Shift+E), spectrum CSV / JSON, all eigenstates CSV, scattering CSV; Copy share link (Ctrl+Shift+C), Open in browser (Ctrl+Shift+B), Quit (Ctrl+Q) |
+| **Edit** | Undo (Ctrl+Z), Redo (Ctrl+Y), cut / copy / paste, clear blocks or deltas, periodic repetition, back to the defaults (Ctrl+Shift+R) |
+| **View** | Energy diagram (Ctrl+1), raw ψ (Ctrl+2), all levels (Ctrl+L), line or points, paper / blackboard theme (Ctrl+T), Turkish / English, zoom (Ctrl++ / Ctrl+− / Ctrl+0), full screen (F11) |
+| **Examples** | The ten built-in set-ups (Ctrl+Alt+1 … Ctrl+Alt+0) |
+| **Tools** | Find the function (F5), next / previous level (Ctrl+↑ / Ctrl+↓), play / pause (Ctrl+Space), wave packet (Ctrl+P), scattering panel (Ctrl+K), draw by hand (Ctrl+D), ψ table (Ctrl+G), a built-in command line (Ctrl+Shift+K) |
+| **Help** | User guide (F1), keyboard shortcuts (Ctrl+/), command-line reference, web app, GitHub, release notes, report a problem, check for updates, about |
+
+The title shows the file name and a • for unsaved changes; closing asks before throwing changes away.
+`qwell-gui settings.json` opens a saved file, and settings options work too
+(`qwell-gui --preset kronig`). Window size, language, theme, zoom and recent files are remembered.
+
+Without Python, download it from [Releases](https://github.com/bayramkotan/quantum/releases):
+
+| System | Installer | Portable (no installation) |
+|---|---|---|
+| Windows | `qwell-<version>-windows-x64-setup.exe` (Start menu, optional desktop icon, uninstaller; no admin needed) | `qwell-<version>-windows-x64-portable.zip` — unzip and run `qwell.exe` |
+| Linux | `qwell_<version>_amd64.deb` (`sudo apt install ./qwell_<version>_amd64.deb`, then `qwell-gui`) or `qwell-<version>-linux-x86_64.AppImage` (`chmod +x` and run) | `qwell-<version>-linux-x86_64-portable.tar.gz` — unpack and run `./qwell`; `install-menu-entry.sh` adds it to the menu |
+| macOS | `qwell-<version>-macos-arm64.dmg` (drag to Applications) | `qwell-<version>-macos-arm64-portable.zip` |
 
 ## Command line
 
@@ -97,7 +123,7 @@ on 72 commands).
 | `qwell config new \| show \| check` | write, print or validate a settings file |
 | `qwell share` | a link that opens the same settings in the web app (`--open`) |
 | `qwell presets [show NAME]` | the built-in examples |
-| `qwell gui` / `qwell web` | the desktop window (Python) / the app in the browser, offline in every edition |
+| `qwell gui` / `qwell web` | the desktop app with its menu bar (also `qwell-gui`) / the app in the browser, offline in every edition |
 | `qwell update [--check]` | update to the latest release |
 | `qwell info` | version and installation details |
 | `qwell completion SHELL` | tab completion for bash, zsh, fish or PowerShell |

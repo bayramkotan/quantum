@@ -59,7 +59,7 @@ COMMANDS = [
     ("share", "link that opens these settings in the web app", "qwell share [--open]"),
     ("presets", 'built-in examples; "presets show NAME" prints one', "qwell presets [show NAME]"),
     ("web", "open the interactive app in the browser", "qwell web"),
-    ("gui", "open the desktop window (Python edition)", "qwell gui"),
+    ("gui", "open the desktop app with its menu bar (Python edition; also qwell-gui)", "qwell gui [FILE.json]"),
     ("update", "update qwell to the latest release", "qwell update [--check]"),
     ("info", "version and installation details", "qwell info"),
     ("completion", "shell completion script: bash, zsh, fish, powershell", "qwell completion bash|zsh|fish|powershell"),
@@ -1150,7 +1150,8 @@ def main(argv=None) -> int:
                 return 2
             from .gui import run
 
-            return run(settings_fragment(pre))
+            json_path = next((p for p in pre["positionals"] if str(p).lower().endswith(".json")), None)
+            return run(settings_fragment(pre), json_path)
     code, lines, errors = execute(argv)
     if lines:
         print("\n".join(lines))

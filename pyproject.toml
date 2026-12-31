@@ -36,6 +36,9 @@ Issues = "https://github.com/bayramkotan/quantum/issues"
 qwell = "qwell.cli:main"
 qw = "qwell.cli:main"
 
+[project.gui-scripts]
+qwell-gui = "qwell.gui:main"
+
 [tool.setuptools.dynamic]
 version = {attr = "qwell.__version__"}
 

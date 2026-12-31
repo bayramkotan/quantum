@@ -41,11 +41,12 @@ ortak bir referans sonuç dosyasına karşı test edilir, yani aynı sayıları 
 | [crates.io](https://crates.io/crates/qwell) | `cargo install qwell` | Hızlı komut satırı, Rust kütüphanesi |
 | [npm](https://www.npmjs.com/package/@bayramkotan/qwell) | `npm install -g @bayramkotan/qwell` | Komut satırı, çevrimdışı web uygulaması (`qwell web`), JavaScript kütüphanesi |
 | [Web](https://bayramkotan.github.io/quantum/) | kurulum yok | Etkileşimli uygulamanın tamamı |
-| [Releases](https://github.com/bayramkotan/quantum/releases) | indir, aç | Windows, Linux ve macOS için taşınabilir masaüstü uygulaması |
+| [Releases](https://github.com/bayramkotan/quantum/releases) | kurulum ya da taşınabilir | Masaüstü uygulaması: Windows setup.exe / zip, Linux AppImage / deb / tar.gz, macOS dmg / zip |
 
 ## İçindekiler
 
 - [Kurulum](#kurulum)
+- [Masaüstü uygulaması](#masaüstü-uygulaması)
 - [Komut satırı](#komut-satırı)
 - [Kütüphane olarak](#kütüphane-olarak)
 - [Özellikler](#özellikler)
@@ -64,14 +65,39 @@ ortak bir referans sonuç dosyasına karşı test edilir, yani aynı sayıları 
 ## Kurulum
 
 ```bash
-pip install qwell          # masaüstü uygulaması + CLI; çalıştır: qwell (ya da qw)
+pip install qwell          # masaüstü uygulaması + CLI; çalıştır: qwell-gui (masaüstü), qwell ya da qw (CLI)
 cargo install qwell        # yalnızca CLI, en hızlısı
 npm install -g @bayramkotan/qwell   # CLI + çevrimdışı web uygulaması; ya da: npx @bayramkotan/qwell
 ```
 
-Komutsuz `qwell`, Python sürümünde masaüstü penceresini açar (web uygulamasıyla aynı arayüz, yerel bir
-pencerede); Rust ve Node sürümlerinde ilk seviyeleri yazdırır. `qwell web`, etkileşimli uygulamayı
-kendi bilgisayarınızda çalıştırıp tarayıcıda açar (Python ve Node).
+`qwell-gui` masaüstü uygulamasını açar (Python sürümü). `qwell gui` her sürümde aynı işi yapar: Python
+sürümü kuruluysa Rust ve Node komutları `qwell-gui`yi başlatır. `qwell web`, etkileşimli uygulamayı kendi
+bilgisayarınızda çalıştırıp tarayıcıda açar; üç sürümde de internetsiz çalışır.
+
+## Masaüstü uygulaması
+
+Masaüstü uygulaması, etkileşimli uygulamanın tamamını menü çubuğu ve klavye kısayollarıyla yerel bir pencerede sunar:
+
+| Menü | İçindekiler |
+|---|---|
+| **Dosya** | Yeni (Ctrl+N), Aç… (Ctrl+O), Son açılanlar, Kaydet (Ctrl+S), Farklı kaydet… (Ctrl+Shift+S), Dışa aktar ▸ seçili ψ CSV (Ctrl+E), grafik PNG (Ctrl+Shift+E), spektrum CSV / JSON, tüm özdurumlar CSV, saçılma CSV; paylaşım bağlantısını kopyala (Ctrl+Shift+C), tarayıcıda aç (Ctrl+Shift+B), çıkış (Ctrl+Q) |
+| **Düzen** | Geri al (Ctrl+Z), yinele (Ctrl+Y), kes / kopyala / yapıştır, blokları ya da deltaları temizle, periyodik tekrar, varsayılan ayarlara dön (Ctrl+Shift+R) |
+| **Görünüm** | Enerji diyagramı (Ctrl+1), ham ψ (Ctrl+2), tüm seviyeler (Ctrl+L), çizgi ya da nokta, kâğıt / kara tahta teması (Ctrl+T), Türkçe / English, yakınlaştırma (Ctrl++ / Ctrl+− / Ctrl+0), tam ekran (F11) |
+| **Örnekler** | On hazır kurulum (Ctrl+Alt+1 … Ctrl+Alt+0) |
+| **Araçlar** | Fonksiyonu bul (F5), sonraki / önceki seviye (Ctrl+↑ / Ctrl+↓), oynat / duraklat (Ctrl+Space), dalga paketi (Ctrl+P), saçılma paneli (Ctrl+K), elle çiz (Ctrl+D), ψ tablosu (Ctrl+G), yerleşik komut satırı (Ctrl+Shift+K) |
+| **Yardım** | Kullanım kılavuzu (F1), klavye kısayolları (Ctrl+/), komut satırı başvurusu, web uygulaması, GitHub, sürüm notları, hata bildir, güncellemeleri denetle, hakkında |
+
+Başlık dosya adını gösterir; kaydedilmemiş değişiklik varsa • işareti çıkar ve kapatırken sorulur.
+`qwell-gui ayarlar.json` kayıtlı bir dosyayı açar; ayar seçenekleri de çalışır (`qwell-gui --preset kronig`).
+Pencere boyutu, dil, tema, yakınlaştırma ve son açılan dosyalar hatırlanır.
+
+Python olmadan kurmak için [Releases](https://github.com/bayramkotan/quantum/releases) sayfasından indirin:
+
+| Sistem | Kurulum dosyası | Taşınabilir (kurulumsuz) |
+|---|---|---|
+| Windows | `qwell-<sürüm>-windows-x64-setup.exe` (Başlat menüsü, isteğe bağlı masaüstü simgesi, kaldırıcı; yönetici gerekmez) | `qwell-<sürüm>-windows-x64-portable.zip` — açıp `qwell.exe`yi çalıştırın |
+| Linux | `qwell_<sürüm>_amd64.deb` (`sudo apt install ./qwell_<sürüm>_amd64.deb`, sonra `qwell-gui`) ya da `qwell-<sürüm>-linux-x86_64.AppImage` (`chmod +x` ve çalıştır) | `qwell-<sürüm>-linux-x86_64-portable.tar.gz` — açıp `./qwell`; `install-menu-entry.sh` menüye ekler |
+| macOS | `qwell-<sürüm>-macos-arm64.dmg` (Uygulamalar’a sürükleyin) | `qwell-<sürüm>-macos-arm64-portable.zip` |
 
 ## Komut satırı
 
@@ -97,7 +123,7 @@ sürümleri aynı komutları alır ve aynı metni yazar (sürüm iş akışı bu
 | `qwell config new \| show \| check` | ayar dosyası oluşturur, gösterir ya da doğrular |
 | `qwell share` | aynı ayarları web uygulamasında açan bağlantı (`--open`) |
 | `qwell presets [show AD]` | hazır örnekler |
-| `qwell gui` / `qwell web` | masaüstü penceresi (Python) / tarayıcıda uygulama, üç sürümde de çevrimdışı |
+| `qwell gui` / `qwell web` | menü çubuklu masaüstü uygulaması (`qwell-gui` de olur) / tarayıcıda uygulama, üç sürümde de çevrimdışı |
 | `qwell update [--check]` | son sürüme günceller |
 | `qwell info` | sürüm ve kurulum bilgisi |
 | `qwell completion KABUK` | bash, zsh, fish ya da PowerShell için sekme tamamlama |

@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.0.6 — 2026-12-31
+
+A real desktop app: its own command, a full menu bar, keyboard shortcuts, installers and portable builds.
+
+### Desktop app
+- New command `qwell-gui [FILE.json] [settings options]` (Python edition). `qwell gui` in the Rust and Node editions now starts it instead of opening the browser, and says how to install it when it is missing.
+- Menu bar: File (new, open, open recent, save, save as, export the selected ψ, the plot, the spectrum, all eigenstates and the scattering curve, copy the share link, open in the browser), Edit (undo, redo, cut, copy, paste, clear blocks or deltas, periodic, defaults), View (energy diagram, raw ψ, all levels, line or points, theme, language, zoom, full screen), Examples (all ten), Tools (find, next / previous level, play, wave packet, scattering, draw by hand, ψ table, a built-in command line) and Help (user guide in Turkish and English, keyboard shortcuts, command-line reference, links, check for updates, about).
+- Keyboard shortcuts for every menu item; the title shows the file name and a mark for unsaved changes, and closing asks before discarding them.
+- Window size, language, theme, zoom and the recent-files list are remembered.
+- The web app exposes `window.qwellApi`, which the window drives; in the desktop window the web toolbar gives way to the menu bar.
+
+### Installers and portable builds
+- Windows: an Inno Setup installer (Start menu, optional desktop icon, uninstaller, no admin rights needed) and a portable zip.
+- Linux: an AppImage, a .deb package (`qwell-gui` on the PATH, menu entry, icon) and a portable tar.gz with a script that adds a menu entry.
+- macOS: a .dmg and a portable zip of the app.
+- App icons for all three systems.
+
 ## v0.0.5 — 2026-12-31
 
 New potentials, scattering, wave packets, and the rest of the open list.

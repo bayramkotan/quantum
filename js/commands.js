@@ -54,7 +54,7 @@ export const COMMANDS = [
   ['share', 'share', 'link that opens these settings in the web app', 'qwell share [--open]'],
   ['presets', 'presets', 'built-in examples; "presets show NAME" prints one', 'qwell presets [show NAME]'],
   ['web', 'web', 'open the interactive app in the browser', 'qwell web'],
-  ['gui', 'gui', 'open the desktop window (Python edition)', 'qwell gui'],
+  ['gui', 'gui', 'open the desktop app with its menu bar (Python edition; also qwell-gui)', 'qwell gui [FILE.json]'],
   ['update', 'update', 'update qwell to the latest release', 'qwell update [--check]'],
   ['info', 'info', 'version and installation details', 'qwell info'],
   ['completion', 'completion', 'shell completion script: bash, zsh, fish, powershell', 'qwell completion bash|zsh|fish|powershell'],
@@ -987,7 +987,7 @@ export function execute(argv) {
     if (cmd === 'share') return { code: 0, lines: cmdShare(args), errors: [] }
     if (cmd === 'completion') return { code: 0, lines: cmdCompletion(args), errors: [] }
     if (cmd === 'info') return { code: 0, lines: cmdInfo(), errors: [] }
-    if (cmd === 'gui') return { code: 1, lines: [], errors: ['qwell: the desktop window is in the Python edition (pip install qwell); try: qwell web'] }
+    if (cmd === 'gui') return { code: 1, lines: [], errors: [`qwell: ${GUI_MISSING}`] }
     const fn = COMPUTE[cmd]
     if (!fn) return { code: 2, lines: [], errors: [`qwell: unknown command ${cmd}`, 'Try: qwell --help'] }
     const cfg = buildConfig(args)
@@ -1000,6 +1000,23 @@ export function execute(argv) {
   }
 }
 
+const GUI_MISSING = 'the desktop app comes with the Python edition: pip install qwell, then run qwell-gui (qwell web opens the app in the browser)'
+
+/** Starts the Python edition's desktop app (qwell-gui) with the same options. */
+function launchGui(argv) {
+  const rest = argv.filter((a) => a !== 'gui')
+  const child = spawn('qwell-gui', rest, { detached: true, stdio: 'ignore' })
+  child.on('error', () => {
+    console.error(`qwell: ${GUI_MISSING}`)
+    process.exitCode = 1
+  })
+  child.on('spawn', () => {
+    console.log('qwell: opening the desktop app (qwell-gui)')
+    child.unref()
+  })
+  return 0
+}
+
 export function main(argv) {
   let pre = null
   try {
@@ -1007,6 +1024,7 @@ export function main(argv) {
   } catch {
     pre = null
   }
+  if (pre && !pre.flags.help && pre.command === 'gui') return launchGui(argv)
   if (pre && !pre.flags.help && (pre.command === 'web' || pre.command === 'update')) {
     try {
       return pre.command === 'web' ? serveWeb(pre) : cmdUpdate(pre)
